@@ -1,0 +1,4 @@
+node_modules/
+.DS_Store
+.shopify-theme-dev.log
+.shopify-theme-dev.pid

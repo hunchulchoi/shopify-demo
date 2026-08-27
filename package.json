@@ -1,0 +1,12 @@
+{
+  "name": "shopify-demo",
+  "private": true,
+  "scripts": {
+    "theme:dev": "shopify theme dev --store us-food-shipping-dev.myshopify.com --path theme --theme-editor-sync",
+    "theme:check": "shopify theme check --path theme",
+    "theme:push:unpublished": "shopify theme push --store us-food-shipping-dev.myshopify.com --path theme --unpublished"
+  },
+  "dependencies": {
+    "@shopify/cli": "^4.7.0"
+  }
+}
