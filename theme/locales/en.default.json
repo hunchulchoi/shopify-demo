@@ -37,10 +37,46 @@
     "expires_on": "Expires on {{ expires_on }}",
     "use_at_checkout": "Use this gift card at checkout"
   },
+  "home": {
+    "featured": {
+      "eyebrow": "Featured selection",
+      "empty": "Choose a collection with products to populate this grid.",
+      "checkout_note": "Shipping options, eligibility, and final rates are determined at checkout."
+    }
+  },
   "password": {
     "title": "This shop is private",
     "password": "Password",
     "enter": "Enter"
+  },
+  "products": {
+    "badges": {
+      "label": "Product handling and shipping information",
+      "temperature": {
+        "ambient": "Ambient",
+        "refrigerated": "Keep refrigerated",
+        "frozen": "Keep frozen"
+      },
+      "shipping": {
+        "ground": "Ground shipping",
+        "cold": "Cold shipping",
+        "frozen": "Frozen shipping",
+        "free": "Free shipping eligible",
+        "restricted": "Shipping restricted"
+      }
+    },
+    "product": {
+      "add_to_cart": "Add to cart",
+      "media_gallery": "Product media gallery",
+      "quantity": "Quantity",
+      "sold_out": "Sold out",
+      "variant": "Option",
+      "weight": "Weight"
+    },
+    "shipping_notices": {
+      "free_title": "Free shipping eligibility",
+      "restricted_title": "Destination restrictions"
+    }
   },
   "search": {
     "title": "Search",

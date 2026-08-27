@@ -1,0 +1,120 @@
+{% doc %}
+  Renders product temperature and shipping badges from custom metafields.
+
+  @param {product} product - Product whose custom metafields are rendered
+{% enddoc %}
+
+{% liquid
+  assign temperature_value = product.metafields.custom.temperature_type.value | downcase
+  assign shipping_value = product.metafields.custom.shipping_type.value | downcase
+  assign temperature_label = blank
+  assign temperature_class = blank
+  assign shipping_label = blank
+  assign shipping_class = blank
+
+  case temperature_value
+    when 'ambient'
+      assign temperature_label = 'products.badges.temperature.ambient' | t
+      assign temperature_class = 'product-badges__item--ambient'
+    when 'refrigerated'
+      assign temperature_label = 'products.badges.temperature.refrigerated' | t
+      assign temperature_class = 'product-badges__item--refrigerated'
+    when 'frozen'
+      assign temperature_label = 'products.badges.temperature.frozen' | t
+      assign temperature_class = 'product-badges__item--frozen'
+  endcase
+
+  case shipping_value
+    when 'ground'
+      assign shipping_label = 'products.badges.shipping.ground' | t
+      assign shipping_class = 'product-badges__item--ground'
+    when 'cold'
+      assign shipping_label = 'products.badges.shipping.cold' | t
+      assign shipping_class = 'product-badges__item--cold'
+    when 'frozen'
+      assign shipping_label = 'products.badges.shipping.frozen' | t
+      assign shipping_class = 'product-badges__item--frozen-shipping'
+    when 'free'
+      assign shipping_label = 'products.badges.shipping.free' | t
+      assign shipping_class = 'product-badges__item--free'
+    when 'restricted'
+      assign shipping_label = 'products.badges.shipping.restricted' | t
+      assign shipping_class = 'product-badges__item--restricted'
+  endcase
+%}
+
+{% if temperature_label != blank or shipping_label != blank %}
+  <ul class="product-badges" role="list" aria-label="{{ 'products.badges.label' | t }}">
+    {% if temperature_label != blank %}
+      <li class="product-badges__item {{ temperature_class }}">
+        <span class="product-badges__dot" aria-hidden="true"></span>
+        {{ temperature_label }}
+      </li>
+    {% endif %}
+    {% if shipping_label != blank %}
+      <li class="product-badges__item {{ shipping_class }}">
+        <span class="product-badges__dot" aria-hidden="true"></span>
+        {{ shipping_label }}
+      </li>
+    {% endif %}
+  </ul>
+{% endif %}
+
+{% stylesheet %}
+  .product-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    padding: 0;
+    list-style: none;
+  }
+
+  .product-badges__item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-height: 1.75rem;
+    padding: 0.25rem 0.65rem;
+    border: 1px solid currentcolor;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    line-height: 1.2;
+  }
+
+  .product-badges__dot {
+    width: 0.45rem;
+    height: 0.45rem;
+    flex: 0 0 auto;
+    border-radius: 50%;
+    background: currentcolor;
+  }
+
+  .product-badges__item--ambient,
+  .product-badges__item--ground {
+    color: #6b4100;
+    background: #fff4d6;
+  }
+
+  .product-badges__item--refrigerated,
+  .product-badges__item--cold {
+    color: #075985;
+    background: #e0f2fe;
+  }
+
+  .product-badges__item--frozen,
+  .product-badges__item--frozen-shipping {
+    color: #3730a3;
+    background: #eef2ff;
+  }
+
+  .product-badges__item--free {
+    color: #166534;
+    background: #dcfce7;
+  }
+
+  .product-badges__item--restricted {
+    color: #991b1b;
+    background: #fee2e2;
+  }
+{% endstylesheet %}

@@ -1,50 +1,297 @@
-{% comment %}
-  This section is used in the product template to render product page with
-  media, content, and add-to-cart form.
+{% assign current_variant = product.selected_or_first_available_variant %}
+{% assign shipping_type = product.metafields.custom.shipping_type.value | downcase %}
 
-  https://shopify.dev/docs/storefronts/themes/architecture/templates/product
-{% endcomment %}
-
-<div class="product-images">
-  {% for image in product.images %}
-    {% render 'image', class: 'product-image', image: image %}
-  {% endfor %}
-</div>
-
-<div class="product-info">
-  <h1>{{ product.title }}</h1>
-  <p>{{ product.price | money }}</p>
-  <p>{{ product.description }}</p>
-</div>
-
-<div class="product-form">
-  {% form 'product', product %}
-    {% assign current_variant = product.selected_or_first_available_variant %}
-
-    <select name="id">
-      {% for variant in product.variants %}
-        <option
-          value="{{ variant.id }}"
-          {% if variant == current_variant %}
-            selected="selected"
-          {% endif %}
-        >
-          {{ variant.title }} - {{ variant.price | money }}
-        </option>
+<section class="product-detail" aria-labelledby="ProductTitle-{{ section.id }}">
+  <div class="product-detail__media" role="group" aria-label="{{ 'products.product.media_gallery' | t | escape }}">
+    {% if product.images.size > 0 %}
+      {% for image in product.images %}
+        {% assign image_alt = image.alt | default: product.title %}
+        {{ image
+          | image_url: width: 1400
+          | image_tag:
+            alt: image_alt,
+            class: 'product-detail__image',
+            loading: 'lazy',
+            widths: '360, 540, 720, 960, 1200, 1400',
+            sizes: '(min-width: 900px) 55vw, 100vw'
+        }}
       {% endfor %}
-    </select>
+    {% else %}
+      <div class="product-detail__placeholder" aria-hidden="true">
+        {{ 'product-1' | placeholder_svg_tag: 'product-detail__placeholder-svg' }}
+      </div>
+    {% endif %}
+  </div>
 
-    <input type="text" name="quantity" min="1" value="1">
+  <div class="product-detail__info">
+    {% render 'product-badges', product: product %}
+    <h1 id="ProductTitle-{{ section.id }}" class="product-detail__title">{{ product.title | escape }}</h1>
+    <p class="product-detail__price">{{ current_variant.price | money }}</p>
 
-    <input type="submit" value="Add to cart">
-    {{ form | payment_button }}
-  {% endform %}
-</div>
+    {% if current_variant.weight > 0 %}
+      <p class="product-detail__weight">
+        {{ 'products.product.weight' | t }}: {{ current_variant.weight | weight_with_unit: current_variant.weight_unit }}
+      </p>
+    {% endif %}
+
+    {% if product.description != blank %}
+      <div class="product-detail__description rte">{{ product.description }}</div>
+    {% endif %}
+
+    {% if shipping_type == 'free' %}
+      <div class="product-detail__notice product-detail__notice--free" role="note">
+        <strong>{{ 'products.shipping_notices.free_title' | t }}</strong>
+        <p>{{ section.settings.free_shipping_notice | escape | newline_to_br }}</p>
+      </div>
+    {% elsif shipping_type == 'restricted' %}
+      <div class="product-detail__notice product-detail__notice--restricted" role="note">
+        <strong>{{ 'products.shipping_notices.restricted_title' | t }}</strong>
+        <p>{{ section.settings.restricted_shipping_notice | escape | newline_to_br }}</p>
+      </div>
+    {% endif %}
+
+    <div class="product-detail__rate-note" role="note">
+      {{ section.settings.checkout_note | escape | newline_to_br }}
+    </div>
+
+    {% form 'product', product, class: 'product-detail__form' %}
+      {% unless product.has_only_default_variant %}
+        <div class="product-detail__field">
+          <label for="Variant-{{ section.id }}">{{ 'products.product.variant' | t }}</label>
+          <select id="Variant-{{ section.id }}" name="id">
+            {% for variant in product.variants %}
+              <option
+                value="{{ variant.id }}"
+                {% if variant == current_variant %}selected="selected"{% endif %}
+                {% unless variant.available %}disabled{% endunless %}
+              >
+                {{ variant.title | escape }} — {{ variant.price | money }}
+                {% unless variant.available %} ({{ 'products.product.sold_out' | t }}){% endunless %}
+              </option>
+            {% endfor %}
+          </select>
+        </div>
+      {% else %}
+        <input type="hidden" name="id" value="{{ current_variant.id }}">
+      {% endunless %}
+
+      <div class="product-detail__field product-detail__field--quantity">
+        <label for="Quantity-{{ section.id }}">{{ 'products.product.quantity' | t }}</label>
+        <input id="Quantity-{{ section.id }}" type="number" name="quantity" min="1" value="1" inputmode="numeric">
+      </div>
+
+      <button class="product-detail__submit" type="submit"{% unless current_variant.available %} disabled{% endunless %}>
+        {% if current_variant.available %}
+          {{ 'products.product.add_to_cart' | t }}
+        {% else %}
+          {{ 'products.product.sold_out' | t }}
+        {% endif %}
+      </button>
+
+      {{ form | payment_button }}
+    {% endform %}
+  </div>
+</section>
+
+{% stylesheet %}
+  .product-detail {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(20rem, 0.85fr);
+    gap: clamp(2rem, 6vw, 5rem);
+    align-items: start;
+    padding-block: clamp(1.5rem, 4vw, 4rem);
+  }
+
+  .product-detail__media {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+  }
+
+  .product-detail__image,
+  .product-detail__placeholder {
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    border-radius: 1rem;
+    background: #f1f5ef;
+    object-fit: cover;
+  }
+
+  .product-detail__image:first-child,
+  .product-detail__placeholder {
+    grid-column: 1 / -1;
+  }
+
+  .product-detail__placeholder {
+    display: grid;
+    place-items: center;
+    color: #8aa090;
+    background: linear-gradient(145deg, #edf5ee, #dfeae1);
+  }
+
+  .product-detail__placeholder-svg {
+    width: 65%;
+    height: 65%;
+  }
+
+  .product-detail__info {
+    position: sticky;
+    top: 1.5rem;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1rem;
+  }
+
+  .product-detail__title {
+    font-size: clamp(2rem, 5vw, 3.75rem);
+    line-height: 1.05;
+    letter-spacing: -0.035em;
+  }
+
+  .product-detail__price {
+    font-size: 1.35rem;
+    font-weight: 800;
+  }
+
+  .product-detail__weight {
+    color: rgb(20 35 28 / 70%);
+    font-size: 0.9rem;
+  }
+
+  .product-detail__description {
+    width: 100%;
+    line-height: 1.65;
+  }
+
+  .product-detail__description > * + * {
+    margin-top: 0.8rem;
+  }
+
+  .product-detail__notice,
+  .product-detail__rate-note {
+    width: 100%;
+    padding: 0.9rem 1rem;
+    border-radius: 0.75rem;
+    line-height: 1.5;
+  }
+
+  .product-detail__notice p {
+    margin-top: 0.25rem;
+  }
+
+  .product-detail__notice--free {
+    border: 1px solid #86c99a;
+    background: #edf9f0;
+    color: #14532d;
+  }
+
+  .product-detail__notice--restricted {
+    border: 1px solid #e4a6a6;
+    background: #fff1f1;
+    color: #7f1d1d;
+  }
+
+  .product-detail__rate-note {
+    border-left: 3px solid #d9a441;
+    border-radius: 0;
+    color: rgb(20 35 28 / 75%);
+    font-size: 0.9rem;
+  }
+
+  .product-detail__form {
+    display: grid;
+    width: 100%;
+    gap: 1rem;
+    padding-top: 0.5rem;
+  }
+
+  .product-detail__field {
+    display: grid;
+    gap: 0.4rem;
+    font-weight: 700;
+  }
+
+  .product-detail__field select,
+  .product-detail__field input {
+    min-height: 3rem;
+    padding: 0.65rem 0.8rem;
+    border: 1px solid rgb(20 35 28 / 35%);
+    background: var(--color-background);
+    color: inherit;
+  }
+
+  .product-detail__field--quantity {
+    max-width: 8rem;
+  }
+
+  .product-detail__submit {
+    min-height: 3.25rem;
+    padding: 0.8rem 1.2rem;
+    border: 2px solid #173e2d;
+    border-radius: 999px;
+    background: #173e2d;
+    color: #fff;
+    font: inherit;
+    font-weight: 800;
+    cursor: pointer;
+  }
+
+  .product-detail__submit:hover:not(:disabled) {
+    background: #fff;
+    color: #173e2d;
+  }
+
+  .product-detail__submit:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+
+  @media (max-width: 899px) {
+    .product-detail {
+      grid-template-columns: 1fr;
+    }
+
+    .product-detail__info {
+      position: static;
+    }
+  }
+
+  @media (max-width: 549px) {
+    .product-detail__media {
+      grid-template-columns: 1fr;
+    }
+
+    .product-detail__image:first-child,
+    .product-detail__placeholder {
+      grid-column: auto;
+    }
+  }
+{% endstylesheet %}
 
 {% schema %}
 {
   "name": "t:general.product",
-  "settings": [],
+  "settings": [
+    {
+      "type": "textarea",
+      "id": "free_shipping_notice",
+      "label": "Free shipping notice",
+      "default": "This item may qualify for free shipping. Eligibility and final rates are confirmed at checkout."
+    },
+    {
+      "type": "textarea",
+      "id": "restricted_shipping_notice",
+      "label": "Restricted shipping notice",
+      "default": "Shipping availability may be limited by destination. Enter the delivery address at checkout for available options."
+    },
+    {
+      "type": "textarea",
+      "id": "checkout_note",
+      "label": "Checkout rate note",
+      "default": "Checkout determines available shipping methods, eligibility, and final rates."
+    }
+  ],
   "disabled_on": {
     "groups": ["header", "footer"]
   }

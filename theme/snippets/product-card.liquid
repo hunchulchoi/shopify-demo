@@ -1,0 +1,147 @@
+{% doc %}
+  Renders a reusable product card.
+
+  @param {product} product - Product to display
+{% enddoc %}
+
+{% assign card_variant = product.selected_or_first_available_variant %}
+
+<article class="food-product-card">
+  <a class="food-product-card__media" href="{{ product.url }}" aria-label="{{ product.title | escape }}">
+    {% if product.featured_image %}
+      {% assign image_alt = product.featured_image.alt | default: product.title %}
+      {{ product.featured_image
+        | image_url: width: 720
+        | image_tag:
+          alt: image_alt,
+          class: 'food-product-card__image',
+          loading: 'lazy',
+          widths: '240, 360, 480, 720',
+          sizes: '(min-width: 990px) 25vw, (min-width: 640px) 50vw, 100vw'
+      }}
+    {% else %}
+      <span class="food-product-card__placeholder" aria-hidden="true">
+        {{ 'product-1' | placeholder_svg_tag: 'food-product-card__placeholder-svg' }}
+      </span>
+    {% endif %}
+  </a>
+
+  <div class="food-product-card__content">
+    {% render 'product-badges', product: product %}
+    <h3 class="food-product-card__title">
+      <a href="{{ product.url }}">{{ product.title | escape }}</a>
+    </h3>
+    <div class="food-product-card__details">
+      <span class="food-product-card__price">{{ product.price | money }}</span>
+      {% if card_variant.weight > 0 %}
+        <span class="food-product-card__weight">
+          {{ 'products.product.weight' | t }}: {{ card_variant.weight | weight_with_unit: card_variant.weight_unit }}
+        </span>
+      {% endif %}
+    </div>
+  </div>
+</article>
+
+{% stylesheet %}
+  .food-product-card {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    height: 100%;
+    overflow: hidden;
+    border: 1px solid rgb(20 35 28 / 14%);
+    border-radius: 1rem;
+    background: var(--color-background);
+    box-shadow: 0 0.5rem 1.5rem rgb(20 35 28 / 8%);
+    transition: transform 180ms ease, box-shadow 180ms ease;
+  }
+
+  .food-product-card:hover {
+    transform: translateY(-0.2rem);
+    box-shadow: 0 0.8rem 2rem rgb(20 35 28 / 13%);
+  }
+
+  .food-product-card__media {
+    display: block;
+    overflow: hidden;
+    aspect-ratio: 1 / 1;
+    background: #f1f5ef;
+  }
+
+  .food-product-card__image,
+  .food-product-card__placeholder,
+  .food-product-card__placeholder-svg {
+    width: 100%;
+    height: 100%;
+  }
+
+  .food-product-card__image {
+    object-fit: cover;
+    transition: transform 250ms ease;
+  }
+
+  .food-product-card:hover .food-product-card__image {
+    transform: scale(1.025);
+  }
+
+  .food-product-card__placeholder {
+    display: grid;
+    place-items: center;
+    color: #8aa090;
+    background: linear-gradient(145deg, #edf5ee, #dfeae1);
+  }
+
+  .food-product-card__placeholder-svg {
+    max-width: 70%;
+    opacity: 0.7;
+  }
+
+  .food-product-card__content {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.8rem;
+    padding: 1rem;
+  }
+
+  .food-product-card__title {
+    font-size: clamp(1rem, 2vw, 1.2rem);
+    line-height: 1.3;
+  }
+
+  .food-product-card__title a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .food-product-card__title a:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
+  .food-product-card__details {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.4rem 0.8rem;
+    margin-top: auto;
+  }
+
+  .food-product-card__price {
+    font-size: 1.05rem;
+    font-weight: 750;
+  }
+
+  .food-product-card__weight {
+    color: rgb(20 35 28 / 70%);
+    font-size: 0.85rem;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .food-product-card,
+    .food-product-card__image {
+      transition: none;
+    }
+  }
+{% endstylesheet %}

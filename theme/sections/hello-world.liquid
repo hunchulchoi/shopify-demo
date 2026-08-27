@@ -1,143 +1,301 @@
-{% comment %}
-  Welcome to Shopify theme development!
-{% endcomment %}
+{% liquid
+  assign featured_collection = section.settings.collection
+  if featured_collection == blank
+    assign featured_collection = collections.all
+  endif
+%}
 
-<div class="welcome full-width">
-  <div class="welcome-content">
-    <div>
-      <h1>Hello, World!</h1>
-
-      <p class="welcome-description">
-        The Skeleton theme is a minimal, carefully structured Shopify theme designed to help you quickly get started.
-        Designed with modularity, maintainability, and Shopify's best practices in mind.
-      </p>
-
-      <p class="welcome-description">
-        Themes shape the online store experience for merchants and their customers. Build fast, flexible themes at scale
-        using Liquid, Shopify's theme templating language, along with HTML, CSS, JavaScript, and JSON.
-      </p>
+<section class="storefront-home" aria-labelledby="StorefrontHeading-{{ section.id }}">
+  <div class="storefront-home__hero{% if section.settings.hero_image %} storefront-home__hero--with-image{% endif %}">
+    <div class="storefront-home__hero-content">
+      {% if section.settings.eyebrow != blank %}
+        <p class="storefront-home__eyebrow">{{ section.settings.eyebrow | escape }}</p>
+      {% endif %}
+      <h1 id="StorefrontHeading-{{ section.id }}" class="storefront-home__heading">
+        {{ section.settings.heading | escape }}
+      </h1>
+      {% if section.settings.text != blank %}
+        <div class="storefront-home__intro rte">{{ section.settings.text }}</div>
+      {% endif %}
+      {% if section.settings.button_label != blank %}
+        <a class="storefront-home__button" href="{{ section.settings.button_link | default: featured_collection.url }}">
+          {{ section.settings.button_label | escape }}
+        </a>
+      {% endif %}
     </div>
-    <div class="icon">
-      <img src="{{ 'shoppy-x-ray.svg' | asset_url }}" width="300" height="300">
+
+    {% if section.settings.hero_image %}
+      <div class="storefront-home__hero-media">
+        {% assign hero_alt = section.settings.hero_image.alt | default: section.settings.heading %}
+        {{ section.settings.hero_image
+          | image_url: width: 1400
+          | image_tag:
+            alt: hero_alt,
+            class: 'storefront-home__hero-image',
+            loading: 'eager',
+            widths: '480, 720, 960, 1200, 1400',
+            sizes: '(min-width: 900px) 50vw, 100vw'
+        }}
+      </div>
+    {% endif %}
+  </div>
+
+  <div class="storefront-home__products" aria-labelledby="ProductGridHeading-{{ section.id }}">
+    <div class="storefront-home__products-header">
+      <div>
+        <p class="storefront-home__eyebrow">{{ 'home.featured.eyebrow' | t }}</p>
+        <h2 id="ProductGridHeading-{{ section.id }}">{{ section.settings.products_heading | escape }}</h2>
+      </div>
+      {% if section.settings.free_shipping_text != blank %}
+        <p class="storefront-home__threshold">{{ section.settings.free_shipping_text | escape }}</p>
+      {% endif %}
     </div>
-  </div>
-</div>
 
-<div class="highlights">
-  <div class="highlight">
-    <h3>Key Concepts</h3>
-    <p class="highlight-description">
-      Shopify themes are a package of template files, building blocks, and supporting assets. Use these building blocks
-      to create modular, customizable themes.
+    {% if featured_collection.products_count > 0 %}
+      <div class="storefront-home__grid">
+        {% for product in featured_collection.products limit: section.settings.product_limit %}
+          {% render 'product-card', product: product %}
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="storefront-home__empty">{{ 'home.featured.empty' | t }}</p>
+    {% endif %}
+    <p class="storefront-home__rate-note">
+      {% if section.settings.checkout_note != blank %}
+        {{ section.settings.checkout_note | escape | newline_to_br }}
+      {% else %}
+        {{ 'home.featured.checkout_note' | t }}
+      {% endif %}
     </p>
-    <p>{{ 'Learn more about key concepts' | link_to: 'https://shopify.dev/docs/storefronts/themes/architecture' }}</p>
   </div>
-
-  <div class="highlight">
-    <h3>Liquid</h3>
-    <p class="highlight-description">
-      The Liquid templating language is the backbone of Shopify themes, and is used to load dynamic content on
-      storefronts. Extend Liquid objects to store and present custom data using metafields.
-    </p>
-    <p>{{ 'View the Liquid reference' | link_to: 'https://shopify.dev/docs/api/liquid' }}</p>
-  </div>
-
-  <div class="highlight">
-    <h3>Best Practices</h3>
-    <p class="highlight-description">
-      To optimize your theme development experience, Shopify has established a set of best practices that you can refer
-      to when developing your theme and setting up your toolchains and processes.
-    </p>
-    <p>{{ 'Follow best practices' | link_to: 'https://shopify.dev/docs/storefronts/themes/best-practices' }}</p>
-  </div>
-</div>
+</section>
 
 {% stylesheet %}
-  .welcome {
+  .storefront-home {
     display: grid;
-    grid-template-columns: var(--content-grid);
-    background-color: #f6f6f7;
-    padding: 72px 0;
+    gap: clamp(3rem, 7vw, 6rem);
+    padding-block: clamp(1rem, 3vw, 2.5rem) clamp(3rem, 7vw, 6rem);
   }
 
-  .welcome-content {
-    grid-column: 2;
+  .storefront-home__hero {
+    display: grid;
+    min-height: min(38rem, 75vh);
+    overflow: hidden;
+    border-radius: 1.5rem;
+    background: linear-gradient(135deg, #173e2d, #285d43 58%, #d9a441);
+    color: #fffdf7;
+  }
+
+  .storefront-home__hero--with-image {
+    grid-template-columns: minmax(0, 1fr) minmax(18rem, 0.9fr);
+  }
+
+  .storefront-home__hero-content {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: flex-start;
+    gap: 1.25rem;
+    padding: clamp(2rem, 6vw, 5rem);
+  }
+
+  .storefront-home__eyebrow {
+    color: currentcolor;
+    font-size: 0.78rem;
+    font-weight: 800;
+    letter-spacing: 0.13em;
+    text-transform: uppercase;
+  }
+
+  .storefront-home__heading {
+    max-width: 14ch;
+    font-size: clamp(2.5rem, 7vw, 5.5rem);
+    line-height: 0.98;
+    letter-spacing: -0.045em;
+  }
+
+  .storefront-home__intro {
+    max-width: 58ch;
+    font-size: clamp(1rem, 2vw, 1.2rem);
+    line-height: 1.65;
+  }
+
+  .storefront-home__button {
+    display: inline-flex;
+    justify-content: center;
+    padding: 0.8rem 1.2rem;
+    border: 2px solid #fffdf7;
+    border-radius: 999px;
+    background: #fffdf7;
+    color: #173e2d;
+    font-weight: 800;
+    text-decoration: none;
+  }
+
+  .storefront-home__button:hover {
+    background: transparent;
+    color: #fffdf7;
+  }
+
+  .storefront-home__hero-media {
+    min-height: 20rem;
+  }
+
+  .storefront-home__hero-image {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .storefront-home__products {
+    display: grid;
+    gap: 1.5rem;
+  }
+
+  .storefront-home__products-header {
     display: flex;
     justify-content: space-between;
-    align-items: center;
-    gap: 1rem;
-    width: 100%;
-    padding: 0 24px;
+    align-items: end;
+    gap: 1rem 2rem;
   }
 
-  .welcome-description {
-    max-width: 80ch;
-    line-height: 1.4;
-    margin-top: 1.5rem;
+  .storefront-home__products-header h2 {
+    margin-top: 0.35rem;
+    font-size: clamp(1.8rem, 4vw, 3rem);
   }
 
-  .icon {
-    width: 300px;
+  .storefront-home__threshold {
+    max-width: 38ch;
+    padding: 0.75rem 1rem;
+    border-radius: 0.75rem;
+    background: #edf7ef;
+    color: #175c32;
+    font-size: 0.9rem;
+    font-weight: 700;
   }
 
-  .highlights {
+  .storefront-home__grid {
     display: grid;
-    gap: 2rem;
-    grid-template-columns: repeat(3, 1fr);
-    margin-top: 50px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: clamp(1rem, 2.5vw, 1.75rem);
   }
 
-  @media (max-width: 1100px) {
-    .highlights {
+  .storefront-home__empty,
+  .storefront-home__rate-note {
+    color: rgb(20 35 28 / 72%);
+  }
+
+  .storefront-home__rate-note {
+    padding-left: 0.8rem;
+    border-left: 3px solid #d9a441;
+    font-size: 0.9rem;
+  }
+
+  @media (max-width: 899px) {
+    .storefront-home__hero--with-image {
       grid-template-columns: 1fr;
+    }
+
+    .storefront-home__hero-media {
+      max-height: 26rem;
+    }
+
+    .storefront-home__grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
     }
   }
 
-  .highlight {
-    display: flex;
-    flex-direction: column;
-    height: 100%;
-    padding: 24px;
-    border-radius: 8px;
-    background-color: #eef3ff;
-    color: rgb(92, 95, 98);
-    line-height: 1.4;
-  }
+  @media (max-width: 599px) {
+    .storefront-home__products-header {
+      align-items: flex-start;
+      flex-direction: column;
+    }
 
-  .highlight > * + * {
-    margin-top: 1rem;
-  }
-
-  .highlight h3 {
-    font-size: 1rem;
-    color: rgb(32, 34, 35);
-  }
-
-  .highlight-description {
-    flex: 1 1;
-  }
-
-  .highlight a {
-    display: flex;
-    width: fit-content;
-    background-color: rgb(250, 251, 251);
-    box-shadow: rgba(0, 0, 0, 0.2) 0px -3px 0px 0px inset, rgba(255, 255, 255, 0.9) 0px 2px 0px 0px inset;
-    border: 1px solid rgb(140, 145, 150);
-    border-radius: 4px;
-    color: rgb(92, 95, 98);
-    padding: 3px 10px 5px;
-    text-decoration: none;
+    .storefront-home__grid {
+      grid-template-columns: 1fr;
+    }
   }
 {% endstylesheet %}
 
 {% schema %}
 {
-  "name": "Hello World",
-  "settings": [],
+  "name": "Featured storefront",
+  "settings": [
+    {
+      "type": "text",
+      "id": "eyebrow",
+      "label": "Hero eyebrow",
+      "default": "Thoughtfully shipped food"
+    },
+    {
+      "type": "text",
+      "id": "heading",
+      "label": "Hero heading",
+      "default": "Good food, packed for the journey"
+    },
+    {
+      "type": "richtext",
+      "id": "text",
+      "label": "Hero text",
+      "default": "<p>Browse pantry, refrigerated, and frozen favorites with clear handling information on every product.</p>"
+    },
+    {
+      "type": "image_picker",
+      "id": "hero_image",
+      "label": "Hero image"
+    },
+    {
+      "type": "text",
+      "id": "button_label",
+      "label": "Button label",
+      "default": "Shop featured foods"
+    },
+    {
+      "type": "url",
+      "id": "button_link",
+      "label": "Button link"
+    },
+    {
+      "type": "header",
+      "content": "Product grid"
+    },
+    {
+      "type": "text",
+      "id": "products_heading",
+      "label": "Heading",
+      "default": "Food worth opening the door for"
+    },
+    {
+      "type": "collection",
+      "id": "collection",
+      "label": "Collection"
+    },
+    {
+      "type": "range",
+      "id": "product_limit",
+      "label": "Maximum products",
+      "min": 2,
+      "max": 12,
+      "step": 1,
+      "default": 6
+    },
+    {
+      "type": "text",
+      "id": "free_shipping_text",
+      "label": "Free-shipping threshold text",
+      "default": "Orders may qualify for free shipping based on the current store threshold."
+    },
+    {
+      "type": "textarea",
+      "id": "checkout_note",
+      "label": "Checkout rate note",
+      "default": "Shipping options, eligibility, and final rates are determined at checkout."
+    }
+  ],
   "presets": [
     {
-      "name": "Hello World Template",
-      "category": "Demo"
+      "name": "Featured storefront",
+      "category": "Products"
     }
   ]
 }
