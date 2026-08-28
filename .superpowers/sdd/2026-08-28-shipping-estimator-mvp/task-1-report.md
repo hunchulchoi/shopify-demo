@@ -33,3 +33,12 @@ The estimator has no authoritative checkout-rate behavior; it only calculates a 
 ## Concerns
 
 The current warning strings for invalid ZIPs, unsupported regions, military addresses, and unknown shipping groups are stable machine-readable codes but are intentionally not locale-facing text; later UI work should map them through locale settings.
+
+## Fix round 1
+
+Reviewer feedback identified that `free` was looked up in `config` before being marked available, although no `config.free` rule exists. Added a zero-rate special rule before lookup and added regression coverage for free-only carts and paid-plus-free carts.
+
+- RED: `npm test` failed both new tests; free-only and mixed carts returned `ok: false` because `free-unavailable` was emitted.
+- GREEN: `npm test` — 10 tests, 10 passed, 0 failed.
+- `npm run theme:check` — 42 files inspected, no offenses.
+- `git diff --check` — clean.

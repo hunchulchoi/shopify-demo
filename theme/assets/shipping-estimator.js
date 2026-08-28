@@ -62,7 +62,8 @@ export function estimateShipping(items, zip, config, regionRules) {
 
   const groups = groupCartItems(items);
   const groupResults = Object.values(groups).map((group) => {
-    const rule = config[group.shippingType];
+    const isFree = group.shippingType === 'free';
+    const rule = isFree ? { rateCents: 0, thresholdCents: 0 } : config[group.shippingType];
     const knownType = ['ground', 'cold', 'frozen', 'free'].includes(group.shippingType);
     const available = Boolean(rule && knownType && !['military', 'unsupported', 'invalid'].includes(region.code));
     let groupAvailable = available;

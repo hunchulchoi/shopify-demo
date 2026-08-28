@@ -64,6 +64,20 @@ test('groups final line prices without adding free items to ground', () => {
   assert.equal(groups.free.subtotalCents, 10900);
 });
 
+test('treats a free-only cart as available with zero shipping', () => {
+  const result = estimateShipping([item('free', 10900)], '10001', config, regions);
+  assert.equal(result.ok, true);
+  assert.equal(result.totalCents, 0);
+  assert.equal(result.groups[0].available, true);
+  assert.equal(result.groups[0].rateCents, 0);
+});
+
+test('keeps a paid rate unaffected when a free group is present', () => {
+  const result = estimateShipping([item('ground', 5000), item('free', 10900)], '10001', config, regions);
+  assert.equal(result.ok, true);
+  assert.equal(result.totalCents, 1299);
+});
+
 test('sums independently calculated mixed-cart rates', () => {
   const result = estimateShipping(
     [item('ground', 5000), item('cold', 8000, 'refrigerated'), item('frozen', 9000, 'frozen')],
