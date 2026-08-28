@@ -1,0 +1,40 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+
+const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
+
+test('cart serializes metafield-driven shipping data through one snippet', async () => {
+  const cart = await read('theme/sections/cart.liquid');
+  const snippet = await read('theme/snippets/cart-shipping-data.liquid');
+  assert.match(cart, /render 'cart-shipping-data'/);
+  assert.match(snippet, /metafields\.custom\.temperature_type/);
+  assert.match(snippet, /metafields\.custom\.shipping_type/);
+  assert.doesNotMatch(snippet, /product\.tags|product\.handle/);
+  assert.match(snippet, /data-shipping-estimator-data/);
+});
+
+test('cart exposes every estimator amount as a merchant cent setting', async () => {
+  const cart = await read('theme/sections/cart.liquid');
+  const defaults = {
+    ground_rate: 1299,
+    ground_threshold: 10000,
+    cold_rate: 2499,
+    cold_threshold: 15000,
+    frozen_rate: 3499,
+    frozen_threshold: 20000,
+    regional_surcharge: 2000,
+  };
+
+  for (const [id, value] of Object.entries(defaults)) {
+    assert.match(cart, new RegExp(`"type": "number",\\s+"id": "${id}",\\s+"label": ".*\\(cents\\)",\\s+"default": ${value}`));
+  }
+});
+
+test('cart passes merchant cent settings to the estimator unchanged', async () => {
+  const snippet = await read('theme/snippets/cart-shipping-data.liquid');
+  assert.match(snippet, /"rateCents": \{\{ section\.settings\.ground_rate \| json \}\}/);
+  assert.match(snippet, /"thresholdCents": \{\{ section\.settings\.frozen_threshold \| json \}\}/);
+  assert.match(snippet, /"surchargeCents": \{\{ section\.settings\.regional_surcharge \| json \}\}/);
+  assert.doesNotMatch(snippet, /times: 100/);
+});

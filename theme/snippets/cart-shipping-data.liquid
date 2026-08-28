@@ -1,0 +1,23 @@
+<script type="application/json" data-shipping-estimator-data>
+  {
+    "items": [
+      {% for item in cart.items %}
+        {
+          "key": {{ item.key | json }},
+          "title": {{ item.product.title | json }},
+          "quantity": {{ item.quantity | json }},
+          "linePriceCents": {{ item.final_line_price | json }},
+          "temperatureType": {{ item.product.metafields.custom.temperature_type.value | downcase | json }},
+          "shippingType": {{ item.product.metafields.custom.shipping_type.value | downcase | json }}
+        }{% unless forloop.last %},{% endunless %}
+      {% endfor %}
+    ],
+    "config": {
+      "ground": { "rateCents": {{ section.settings.ground_rate | json }}, "thresholdCents": {{ section.settings.ground_threshold | json }} },
+      "cold": { "rateCents": {{ section.settings.cold_rate | json }}, "thresholdCents": {{ section.settings.cold_threshold | json }} },
+      "frozen": { "rateCents": {{ section.settings.frozen_rate | json }}, "thresholdCents": {{ section.settings.frozen_threshold | json }} },
+      "surchargeCents": {{ section.settings.regional_surcharge | json }}
+    },
+    "rulesUrl": {{ 'shipping-rules.json' | asset_url | json }}
+  }
+</script>
