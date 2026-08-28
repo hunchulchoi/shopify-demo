@@ -77,7 +77,11 @@ function json(response, status, value, headers = {}) {
   response.end(JSON.stringify(value));
 }
 
-async function createHarness({ timeoutMs = 1_000, maxBodyBytes = 256 * 1024 } = {}) {
+async function createHarness({
+  timeoutMs = 1_000,
+  maxBodyBytes = 256 * 1024,
+  authenticationCookieName = 'storefront_digest',
+} = {}) {
   const state = {
     authCalls: 0,
     addAttempts: 0,
@@ -96,7 +100,7 @@ async function createHarness({ timeoutMs = 1_000, maxBodyBytes = 256 * 1024 } = 
       await requestBody(request);
       response.writeHead(302, {
         location: '/',
-        'set-cookie': `storefront_digest=auth-${state.authCalls}; Path=/; HttpOnly`,
+        'set-cookie': `${authenticationCookieName}=auth-${state.authCalls}; Path=/; HttpOnly`,
       });
       response.end();
       return;
@@ -110,7 +114,7 @@ async function createHarness({ timeoutMs = 1_000, maxBodyBytes = 256 * 1024 } = 
     }
 
     const cookie = request.headers.cookie || '';
-    if (!cookie.includes(`storefront_digest=auth-${state.authCalls}`)) {
+    if (!cookie.includes(`${authenticationCookieName}=auth-${state.authCalls}`)) {
       response.writeHead(302, { location: '/password' });
       response.end();
       return;
@@ -152,7 +156,7 @@ async function createHarness({ timeoutMs = 1_000, maxBodyBytes = 256 * 1024 } = 
       json(response, 200, { quantity }, {
         'set-cookie': [
           `cart=${cartId}; Domain=127.0.0.1; Path=/; HttpOnly`,
-          `storefront_digest=auth-${state.authCalls}; Domain=127.0.0.1; Path=/; HttpOnly`,
+          `${authenticationCookieName}=auth-${state.authCalls}; Domain=127.0.0.1; Path=/; HttpOnly`,
           'unrelated=drop-me; Path=/',
         ],
       });
@@ -230,6 +234,26 @@ test('passes product/search and preserves one client cart', async (t) => {
   const cartCookie = setCookies[0].split(';', 1)[0];
   const cart = await fetch(`${harness.proxy}/cart.js`, { headers: { cookie: cartCookie } });
   assert.equal((await cart.json()).item_count, 1);
+});
+
+test('keeps Shopify essential authentication cookie server-side end to end', async (t) => {
+  const harness = await createHarness({ authenticationCookieName: '_shopify_essential' });
+  t.after(harness.close);
+
+  const product = await fetch(`${harness.proxy}/products/ambient-pantry-box.js`);
+  assert.equal(product.status, 200);
+  assert.equal((await product.json()).handle, 'ambient-pantry-box');
+
+  const add = await fetch(`${harness.proxy}/cart/add.js`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ id: 48022445392009, quantity: 1 }),
+  });
+  assert.equal(add.status, 200);
+  const setCookies = add.headers.getSetCookie();
+  assert.equal(setCookies.length, 1);
+  assert.match(setCookies[0], /^cart=/);
+  assert.doesNotMatch(setCookies[0], /_shopify_essential/);
 });
 
 test('forwards the supported cart update, change, and clear mutations', async (t) => {

@@ -9,17 +9,18 @@ test('routes exact Ajax paths to an isolated service', async () => {
   assert.match(compose, /^  storefront-api:/m);
   assert.match(storefrontApi, /dockerfile: Dockerfile\.storefront-api/);
   assert.match(storefrontApi, /SHOPIFY_FLAG_STORE_PASSWORD: \$\{SHOPIFY_FLAG_STORE_PASSWORD:\?/);
-  assert.match(storefrontApi, /PathRegexp\(`\^\/products\/\[a-z0-9]\[a-z0-9-]\*\\\.js\$`\)/);
-  for (const path of [
-    '/search/suggest.json',
-    '/cart.js',
-    '/cart/add.js',
-    '/cart/change.js',
-    '/cart/update.js',
-    '/cart/clear.js',
-  ]) {
-    assert.match(storefrontApi, new RegExp(`Path\\(\\\`${path.replace('.', '\\.')}\\\`\\)`));
-  }
+  const ruleLabels = storefrontApi.match(/^\s+traefik\.http\.routers\.[^.]+\.rule:/gm) || [];
+  assert.deepEqual(ruleLabels.map((label) => label.trim()), [
+    'traefik.http.routers.shopify-demo-storefront-api.rule:',
+  ]);
+  const ruleMatch = /traefik\.http\.routers\.shopify-demo-storefront-api\.rule: >-\n\s+([^\n]+)/.exec(storefrontApi);
+  assert.ok(ruleMatch);
+  const rule = ruleMatch[1].trim();
+  assert.equal(rule, 'Host(`shopify-demo.devfor.link`) && (PathRegexp(`^/products/[a-z0-9][a-z0-9-]*\\.js$`) || Path(`/search/suggest.json`) || Path(`/cart.js`) || Path(`/cart/add.js`) || Path(`/cart/change.js`) || Path(`/cart/update.js`) || Path(`/cart/clear.js`))');
+  assert.deepEqual([...rule.matchAll(/\b([A-Z][A-Za-z]+)\(/g)].map((match) => match[1]), [
+    'Host', 'PathRegexp', 'Path', 'Path', 'Path', 'Path', 'Path', 'Path',
+  ]);
+  assert.doesNotMatch(rule, /PathPrefix\(/);
   assert.match(storefrontApi, /healthcheck:\n\s+test: \["CMD", "node", "-e", .*\/healthz/);
   assert.match(storefrontApi, /networks:\n\s+- traefik/);
   assert.match(storefrontApi, /traefik\.docker\.network: "traefik_default"/);
