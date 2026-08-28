@@ -14,8 +14,20 @@
     "comment_form_title": "Add a comment"
   },
   "cart": {
+    "assurance": "Temperature handling and available delivery methods are confirmed before payment.",
     "checkout": "Checkout",
+    "continue_shopping": "Continue shopping",
+    "empty": "Your cart is ready for something good",
+    "empty_text": "Explore pantry, refrigerated, and frozen favorites prepared for the journey.",
+    "eyebrow": "Your selection",
+    "item_count": "{{ count }} items",
+    "item_total": "Item total",
+    "quantity_for": "Quantity for {{ title }}",
     "title": "Cart",
+    "shipping_note": "Shipping options, temperature handling, eligibility, and final rates are calculated at checkout.",
+    "subtotal": "Subtotal",
+    "summary_eyebrow": "Almost there",
+    "summary_title": "Order summary",
     "update": "Update",
     "remove": "Remove"
   },

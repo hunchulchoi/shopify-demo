@@ -1,4 +1,9 @@
+.env
+.env.*
+!.env.example
 node_modules/
 .DS_Store
 .shopify-theme-dev.log
 .shopify-theme-dev.pid
+.worktrees/
+.superpowers/

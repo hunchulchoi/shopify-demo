@@ -1,0 +1,31 @@
+services:
+  theme:
+    build:
+      context: .
+    environment:
+      SHOPIFY_CLI_THEME_TOKEN: ${SHOPIFY_CLI_THEME_TOKEN:?Set SHOPIFY_CLI_THEME_TOKEN to a Theme Access password}
+      SHOPIFY_FLAG_STORE_PASSWORD: ${SHOPIFY_FLAG_STORE_PASSWORD:-}
+      SHOPIFY_FLAG_RECONCILIATION_STRATEGY: keep-local
+    expose:
+      - "9292"
+    init: true
+    stdin_open: true
+    tty: true
+    networks:
+      - traefik
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: "traefik_default"
+      traefik.http.routers.shopify-demo.rule: "Host(`shopify-demo.devfor.link`)"
+      traefik.http.routers.shopify-demo.entrypoints: "web,websecure"
+      traefik.http.routers.shopify-demo.tls: "true"
+      traefik.http.routers.shopify-demo.middlewares: "shopify-demo-host"
+      traefik.http.middlewares.shopify-demo-host.headers.customrequestheaders.Host: "0.0.0.0:9292"
+      traefik.http.services.shopify-demo.loadbalancer.server.port: "9292"
+    volumes:
+      - ./theme:/app/theme
+
+networks:
+  traefik:
+    external: true
+    name: traefik_default
