@@ -77,17 +77,46 @@ function json(response, status, value, headers = {}) {
   response.end(JSON.stringify(value));
 }
 
+function createBrowser(base) {
+  const cookies = new Map();
+  return {
+    async request(path, options = {}) {
+      const headers = new Headers(options.headers);
+      if (cookies.size) headers.set('cookie', [...cookies.entries()].map(([name, value]) => `${name}=${value}`).join('; '));
+      const response = await fetch(`${base}${path}`, { ...options, headers });
+      for (const value of response.headers.getSetCookie()) {
+        const [pair, ...attributes] = value.split(';');
+        const separator = pair.indexOf('=');
+        const name = pair.slice(0, separator);
+        const cookieValue = pair.slice(separator + 1);
+        if (attributes.some((attribute) => /^\s*Max-Age=0\s*$/i.test(attribute))) cookies.delete(name);
+        else cookies.set(name, cookieValue);
+      }
+      return response;
+    },
+    cookie(name) {
+      return cookies.get(name);
+    },
+  };
+}
+
 async function createHarness({
   timeoutMs = 1_000,
+  sessionTimeoutMs = 1_000,
   maxBodyBytes = 256 * 1024,
   authenticationCookieName = 'storefront_digest',
+  cartStateInAuthenticationCookie = false,
 } = {}) {
   const state = {
     authCalls: 0,
+    authenticationMutation: 0,
     addAttempts: 0,
     cartItems: new Map(),
+    authenticationCookies: new Set(),
+    authenticationCartIds: new Map(),
     expireNext: null,
     failNextAdd: false,
+    stallNextAuth: false,
     slowNextProduct: false,
     lastSearchUrl: '',
     lastSearchHeaders: {},
@@ -98,9 +127,16 @@ async function createHarness({
     if (url.pathname === '/password' && request.method === 'POST') {
       state.authCalls += 1;
       await requestBody(request);
+      if (state.stallNextAuth) {
+        state.stallNextAuth = false;
+        return;
+      }
+      const authenticationCookie = `auth-${state.authCalls}`;
+      state.authenticationCookies.add(authenticationCookie);
+      state.authenticationCartIds.set(authenticationCookie, `auth-cart-${state.authCalls}`);
       response.writeHead(302, {
         location: '/',
-        'set-cookie': `${authenticationCookieName}=auth-${state.authCalls}; Path=/; HttpOnly`,
+        'set-cookie': `${authenticationCookieName}=${authenticationCookie}; Path=/; HttpOnly`,
       });
       response.end();
       return;
@@ -114,7 +150,8 @@ async function createHarness({
     }
 
     const cookie = request.headers.cookie || '';
-    if (!cookie.includes(`${authenticationCookieName}=auth-${state.authCalls}`)) {
+    const authenticationCookie = new RegExp(`(?:^|;\\s*)${authenticationCookieName}=([^;]+)`).exec(cookie)?.[1];
+    if (!state.authenticationCookies.has(authenticationCookie)) {
       response.writeHead(302, { location: '/password' });
       response.end();
       return;
@@ -148,29 +185,45 @@ async function createHarness({
         return;
       }
       const body = await requestBody(request);
-      const cartId = /(?:^|;\s*)cart=([^;]+)/.exec(cookie)?.[1] || 'cart-one';
+      const cartId = /(?:^|;\s*)cart=([^;]+)/.exec(cookie)?.[1]
+        || (cartStateInAuthenticationCookie ? state.authenticationCartIds.get(authenticationCookie) : 'cart-one');
       const quantity = request.headers['content-type']?.startsWith('application/json')
         ? JSON.parse(body).quantity
         : Number(new URLSearchParams(body).get('quantity'));
       state.cartItems.set(cartId, (state.cartItems.get(cartId) || 0) + quantity);
-      json(response, 200, { quantity }, {
-        'set-cookie': [
-          `cart=${cartId}; Domain=127.0.0.1; Path=/; HttpOnly`,
-          `${authenticationCookieName}=auth-${state.authCalls}; Domain=127.0.0.1; Path=/; HttpOnly`,
+      let responseCookies;
+      if (cartStateInAuthenticationCookie) {
+        const nextAuthenticationCookie = `${authenticationCookie}-m${++state.authenticationMutation}`;
+        state.authenticationCookies.delete(authenticationCookie);
+        state.authenticationCookies.add(nextAuthenticationCookie);
+        state.authenticationCartIds.set(nextAuthenticationCookie, cartId);
+        responseCookies = [
+          `${authenticationCookieName}=${nextAuthenticationCookie}; Domain=127.0.0.1; Path=/; HttpOnly`,
           'unrelated=drop-me; Path=/',
-        ],
+        ];
+      } else {
+        responseCookies = [
+          `cart=${cartId}; Domain=127.0.0.1; Path=/; HttpOnly`,
+          `${authenticationCookieName}=${authenticationCookie}; Domain=127.0.0.1; Path=/; HttpOnly`,
+          'unrelated=drop-me; Path=/',
+        ];
+      }
+      json(response, 200, { quantity }, {
+        'set-cookie': responseCookies,
       });
       return;
     }
 
     if (url.pathname === '/cart.js' && request.method === 'GET') {
-      const cartId = /(?:^|;\s*)cart=([^;]+)/.exec(cookie)?.[1];
+      const cartId = /(?:^|;\s*)cart=([^;]+)/.exec(cookie)?.[1]
+        || (cartStateInAuthenticationCookie ? state.authenticationCartIds.get(authenticationCookie) : undefined);
       json(response, 200, { item_count: state.cartItems.get(cartId) || 0 });
       return;
     }
 
     if (['/cart/update.js', '/cart/change.js', '/cart/clear.js'].includes(url.pathname) && request.method === 'POST') {
-      const cartId = /(?:^|;\s*)cart=([^;]+)/.exec(cookie)?.[1];
+      const cartId = /(?:^|;\s*)cart=([^;]+)/.exec(cookie)?.[1]
+        || (cartStateInAuthenticationCookie ? state.authenticationCartIds.get(authenticationCookie) : undefined);
       const input = JSON.parse(await requestBody(request));
       let quantity = 0;
       if (url.pathname === '/cart/update.js') quantity = Number(Object.values(input.updates)[0]);
@@ -184,7 +237,7 @@ async function createHarness({
   });
 
   const origin = await listen(originServer);
-  const session = createStorefrontSession({ origin, password: PASSWORD });
+  const session = createStorefrontSession({ origin, password: PASSWORD, timeoutMs: sessionTimeoutMs });
   const proxyServer = createApp({ origin, session, timeoutMs, maxBodyBytes });
   const proxy = await listen(proxyServer);
 
@@ -202,15 +255,16 @@ async function createHarness({
 test('passes product/search and preserves one client cart', async (t) => {
   const harness = await createHarness();
   t.after(harness.close);
+  const browser = createBrowser(harness.proxy);
 
-  const product = await fetch(`${harness.proxy}/products/ambient-pantry-box.js`);
+  const product = await browser.request('/products/ambient-pantry-box.js');
   assert.equal(product.status, 200);
   assert.equal((await product.json()).handle, 'ambient-pantry-box');
   assert.equal(product.headers.get('cache-control'), 'public, max-age=60');
   assert.equal(product.headers.get('x-content-type-options'), 'nosniff');
   assert.equal(product.headers.has('x-upstream-secret'), false);
 
-  const search = await fetch(`${harness.proxy}/search/suggest.json?q=frozen%20food&resources[type]=product`, {
+  const search = await browser.request('/search/suggest.json?q=frozen%20food&resources[type]=product', {
     headers: { accept: 'application/json', authorization: PASSWORD, 'x-shopify-access-token': PASSWORD },
   });
   assert.deepEqual(await search.json(), { query: 'frozen food' });
@@ -218,69 +272,110 @@ test('passes product/search and preserves one client cart', async (t) => {
   assert.equal(harness.state.lastSearchHeaders.accept, 'application/json');
   assert.equal(harness.state.lastSearchHeaders.authorization, undefined);
   assert.equal(harness.state.lastSearchHeaders['x-shopify-access-token'], undefined);
+  assert.doesNotMatch(harness.state.lastSearchHeaders.cookie, /shopify_demo_proxy_session/);
 
-  const add = await fetch(`${harness.proxy}/cart/add.js`, {
+  const add = await browser.request('/cart/add.js', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ id: 48022445392009, quantity: 1 }),
   });
   assert.equal(add.status, 200);
   const setCookies = add.headers.getSetCookie();
-  assert.equal(setCookies.length, 1);
-  assert.doesNotMatch(setCookies[0], /Domain=/i);
-  assert.doesNotMatch(setCookies[0], /storefront_digest/);
-  assert.doesNotMatch(setCookies[0], /unrelated/);
+  const cartSetCookie = setCookies.find((value) => value.startsWith('cart='));
+  assert.ok(cartSetCookie);
+  assert.doesNotMatch(cartSetCookie, /Domain=/i);
+  assert.ok(setCookies.some((value) => value.startsWith('shopify_demo_proxy_session=')));
+  assert.ok(setCookies.every((value) => !/storefront_digest|unrelated/.test(value)));
 
-  const cartCookie = setCookies[0].split(';', 1)[0];
-  const cart = await fetch(`${harness.proxy}/cart.js`, { headers: { cookie: cartCookie } });
+  const cart = await browser.request('/cart.js');
   assert.equal((await cart.json()).item_count, 1);
 });
 
 test('keeps Shopify essential authentication cookie server-side end to end', async (t) => {
   const harness = await createHarness({ authenticationCookieName: '_shopify_essential' });
   t.after(harness.close);
+  const browser = createBrowser(harness.proxy);
 
-  const product = await fetch(`${harness.proxy}/products/ambient-pantry-box.js`);
+  const product = await browser.request('/products/ambient-pantry-box.js');
   assert.equal(product.status, 200);
   assert.equal((await product.json()).handle, 'ambient-pantry-box');
 
-  const add = await fetch(`${harness.proxy}/cart/add.js`, {
+  const add = await browser.request('/cart/add.js', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ id: 48022445392009, quantity: 1 }),
   });
   assert.equal(add.status, 200);
   const setCookies = add.headers.getSetCookie();
-  assert.equal(setCookies.length, 1);
-  assert.match(setCookies[0], /^cart=/);
-  assert.doesNotMatch(setCookies[0], /_shopify_essential/);
+  assert.ok(setCookies.some((value) => value.startsWith('cart=')));
+  assert.ok(setCookies.some((value) => value.startsWith('shopify_demo_proxy_session=')));
+  assert.ok(setCookies.every((value) => !/_shopify_essential/.test(value)));
+});
+
+test('keeps two browser carts isolated in mutable Shopify essential jars', async (t) => {
+  const harness = await createHarness({
+    authenticationCookieName: '_shopify_essential',
+    cartStateInAuthenticationCookie: true,
+  });
+  t.after(harness.close);
+  const firstBrowser = createBrowser(harness.proxy);
+  const secondBrowser = createBrowser(harness.proxy);
+
+  const firstAdd = await firstBrowser.request('/cart/add.js', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ id: 48022445392009, quantity: 1 }),
+  });
+  const secondAdd = await secondBrowser.request('/cart/add.js', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ id: 48022445392009, quantity: 2 }),
+  });
+
+  assert.equal(firstAdd.status, 200);
+  assert.equal(secondAdd.status, 200);
+  assert.notEqual(
+    firstBrowser.cookie('shopify_demo_proxy_session'),
+    secondBrowser.cookie('shopify_demo_proxy_session'),
+  );
+  assert.ok([...firstAdd.headers.getSetCookie(), ...secondAdd.headers.getSetCookie()]
+    .every((value) => !/_shopify_essential/.test(value)));
+  assert.match(
+    firstAdd.headers.getSetCookie().find((value) => value.startsWith('shopify_demo_proxy_session=')),
+    /; HttpOnly; Secure; SameSite=Lax$/,
+  );
+
+  const firstCart = await firstBrowser.request('/cart.js');
+  const secondCart = await secondBrowser.request('/cart.js');
+  assert.equal((await firstCart.json()).item_count, 1);
+  assert.equal((await secondCart.json()).item_count, 2);
 });
 
 test('forwards the supported cart update, change, and clear mutations', async (t) => {
   const harness = await createHarness();
   t.after(harness.close);
+  const browser = createBrowser(harness.proxy);
 
-  const add = await fetch(`${harness.proxy}/cart/add.js`, {
+  await browser.request('/cart/add.js', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ id: 48022445392009, quantity: 1 }),
   });
-  const cartCookie = add.headers.getSetCookie()[0].split(';', 1)[0];
-  const headers = { 'content-type': 'application/json', cookie: cartCookie };
+  const headers = { 'content-type': 'application/json' };
 
-  const update = await fetch(`${harness.proxy}/cart/update.js`, {
+  const update = await browser.request('/cart/update.js', {
     method: 'POST', headers, body: JSON.stringify({ updates: { 48022445392009: 3 } }),
   });
   assert.equal(update.status, 200);
   assert.equal((await update.json()).item_count, 3);
 
-  const change = await fetch(`${harness.proxy}/cart/change.js`, {
+  const change = await browser.request('/cart/change.js', {
     method: 'POST', headers, body: JSON.stringify({ id: 48022445392009, quantity: 2 }),
   });
   assert.equal(change.status, 200);
   assert.equal((await change.json()).item_count, 2);
 
-  const clear = await fetch(`${harness.proxy}/cart/clear.js`, {
+  const clear = await browser.request('/cart/clear.js', {
     method: 'POST', headers, body: '{}',
   });
   assert.equal(clear.status, 200);
@@ -342,17 +437,18 @@ test('accepts Shopify JSON/form bodies and rejects unsupported content types', a
 test('refreshes authentication once after explicit GET and POST authentication responses', async (t) => {
   const harness = await createHarness();
   t.after(harness.close);
+  const browser = createBrowser(harness.proxy);
 
-  assert.equal((await fetch(`${harness.proxy}/products/ambient-pantry-box.js`)).status, 200);
+  assert.equal((await browser.request('/products/ambient-pantry-box.js')).status, 200);
   assert.equal(harness.state.authCalls, 1);
 
   harness.state.expireNext = 'GET';
-  const product = await fetch(`${harness.proxy}/products/ambient-pantry-box.js`);
+  const product = await browser.request('/products/ambient-pantry-box.js');
   assert.equal(product.status, 200);
   assert.equal(harness.state.authCalls, 2);
 
   harness.state.expireNext = 'POST';
-  const add = await fetch(`${harness.proxy}/cart/add.js`, {
+  const add = await browser.request('/cart/add.js', {
     method: 'POST',
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: 'id=48022445392009&quantity=2',
@@ -429,6 +525,22 @@ test('returns a generic 504 response when the upstream times out', async (t) => 
   assert.doesNotMatch(body, new RegExp(PASSWORD));
 });
 
+test('returns a generic 504 when password-session refresh times out', async (t) => {
+  const harness = await createHarness({ sessionTimeoutMs: 100 });
+  t.after(harness.close);
+  const browser = createBrowser(harness.proxy);
+  assert.equal((await browser.request('/products/ambient-pantry-box.js')).status, 200);
+
+  harness.state.expireNext = 'GET';
+  harness.state.stallNextAuth = true;
+  const response = await browser.request('/products/ambient-pantry-box.js');
+  const body = await response.text();
+
+  assert.equal(response.status, 504);
+  assert.deepEqual(JSON.parse(body), { error: 'Upstream request timed out' });
+  assert.doesNotMatch(body, new RegExp(PASSWORD));
+});
+
 test('health is ready only after authentication succeeds', async (t) => {
   let releaseAuthentication;
   const session = {
@@ -470,6 +582,35 @@ test('startServer rejects missing credentials and invalid ports before binding',
     SHOPIFY_FLAG_STORE_PASSWORD: PASSWORD,
     STOREFRONT_API_PORT: 'not-a-port',
   }), /Invalid storefront API port/);
+  await assert.rejects(() => startServer({
+    SHOPIFY_STOREFRONT_ORIGIN: 'https://origin.example',
+    SHOPIFY_FLAG_STORE_PASSWORD: PASSWORD,
+    STOREFRONT_API_AUTH_TIMEOUT_MS: '0',
+  }), /Invalid storefront authentication timeout/);
+});
+
+test('startServer bounds stalled password authentication before binding', async (t) => {
+  const originServer = http.createServer(async (request) => {
+    await requestBody(request);
+  });
+  const origin = await listen(originServer);
+  t.after(async () => {
+    originServer.closeAllConnections?.();
+    await close(originServer);
+  });
+  const port = await availablePort();
+  const start = startServer({
+    SHOPIFY_STOREFRONT_ORIGIN: origin,
+    SHOPIFY_FLAG_STORE_PASSWORD: PASSWORD,
+    STOREFRONT_API_HOST: '127.0.0.1',
+    STOREFRONT_API_PORT: String(port),
+    STOREFRONT_API_AUTH_TIMEOUT_MS: '10',
+  });
+  const deadline = new Promise((_, reject) => {
+    setTimeout(() => reject(new Error('test deadline exceeded')), 200);
+  });
+
+  await assert.rejects(Promise.race([start, deadline]), /authentication timed out/);
 });
 
 test('the server entrypoint authenticates, becomes healthy, and exits cleanly on SIGTERM', async (t) => {

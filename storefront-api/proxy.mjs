@@ -101,13 +101,13 @@ function isTimeout(error) {
   return error?.name === 'TimeoutError' || error?.name === 'AbortError';
 }
 
-async function forwardResponse(upstream, response) {
+async function forwardResponse(upstream, response, additionalCookies = []) {
   response.statusCode = upstream.status;
   for (const name of ['content-type', 'cache-control']) {
     const value = upstream.headers.get(name);
     if (value) response.setHeader(name, value);
   }
-  const cookies = filterSetCookies(setCookieValues(upstream.headers));
+  const cookies = [...filterSetCookies(setCookieValues(upstream.headers)), ...additionalCookies];
   if (cookies.length) response.setHeader('set-cookie', cookies);
   response.setHeader('x-content-type-options', 'nosniff');
 
@@ -175,6 +175,8 @@ export function createProxyHandler({
       }
     }
     const upstreamUrl = `${upstreamOrigin}${parsed.pathname}${parsed.search}`;
+    const clientSession = session.resolveClient?.(sourceHeaders.get('cookie') || '');
+    const clientSessionId = clientSession?.id;
 
     const sendUpstream = async (authCookie) => {
       const headers = buildUpstreamHeaders(sourceHeaders);
@@ -190,12 +192,15 @@ export function createProxyHandler({
     };
 
     try {
-      let upstream = await sendUpstream(await session.getCookie());
+      let upstream = await sendUpstream(await session.getCookie(clientSessionId));
       if (isAuthenticationResponse(upstream, upstreamOrigin)) {
         await upstream.body?.cancel();
-        upstream = await sendUpstream(await session.refresh());
+        upstream = await sendUpstream(await session.refresh(clientSessionId));
       }
-      await forwardResponse(upstream, response);
+      if (!isAuthenticationResponse(upstream, upstreamOrigin)) {
+        session.captureCookies?.(clientSessionId, upstream.headers);
+      }
+      await forwardResponse(upstream, response, [clientSession?.setCookie].filter(Boolean));
     } catch (error) {
       if (!response.headersSent) {
         sendJson(response, isTimeout(error) ? 504 : 502, {

@@ -1,6 +1,6 @@
 export const regionRules = [
   { code: 'military', label: 'Military address', ranges: [[9000, 9899], [34000, 34099], [96200, 96699]] },
-  { code: 'unsupported', label: 'Unsupported US territory', ranges: [[600, 999], [96900, 96999]] },
+  { code: 'unsupported', label: 'Unsupported US territory', ranges: [[600, 999], [96799, 96799], [96900, 96999]] },
   { code: 'alaska', label: 'Alaska', ranges: [[99500, 99999]] },
   { code: 'hawaii', label: 'Hawaii', ranges: [[96700, 96899]] },
 ];
@@ -38,6 +38,11 @@ export const scenarios = [
     name: 'Hawaii cold restriction', zip: '96815',
     items: [makeItem('cold', 8000, 'refrigerated')],
     expected: { region: 'hawaii', totalCents: null, warnings: ['cold-region-unavailable'] },
+  },
+  {
+    name: 'American Samoa unsupported', zip: '96799',
+    items: [makeItem('ground', 5000)],
+    expected: { region: 'unsupported', totalCents: null, warnings: ['unsupported-region'] },
   },
   {
     name: 'Threshold reached', zip: '10001',

@@ -49,6 +49,7 @@
       "restricted_item_warning": "This cart contains an item with restricted shipping.",
       "unknown_type_warning": "A shipping estimate is unavailable for one or more items.",
       "rules_load_failure": "Shipping estimates are temporarily unavailable. You can still continue to checkout.",
+      "javascript_unavailable": "Shipping estimates require JavaScript and are unavailable right now. You can still update your cart and continue to checkout.",
       "checkout_authority": "This estimate is not a checkout rate. Final shipping options and charges are confirmed at checkout.",
       "regions": {
         "contiguous": "Contiguous United States",

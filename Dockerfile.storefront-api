@@ -6,4 +6,6 @@ COPY storefront-api ./storefront-api
 
 EXPOSE 4180
 
+USER node
+
 CMD ["node", "storefront-api/server.mjs"]

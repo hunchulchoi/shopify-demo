@@ -6,7 +6,8 @@ test('routes only /jest through a dedicated test-page service', async () => {
   const compose = await readFile(new URL('../compose.yaml', import.meta.url), 'utf8');
 
   assert.match(compose, /^  jest-page:/m);
-  assert.match(compose, /Host\(`shopify-demo\.devfor\.link`\) && PathPrefix\(`\/jest`\)/);
+  assert.match(compose, /Host\(`shopify-demo\.devfor\.link`\) && \(Path\(`\/jest`\) \|\| PathPrefix\(`\/jest\/`\)\)/);
+  assert.doesNotMatch(compose, /PathPrefix\(`\/jest`\)/);
   assert.match(compose, /replacepathregex\.regex: "\^\/jest\/\?\(\.\*\)"/);
   assert.match(compose, /loadbalancer\.server\.port: "4173"/);
   assert.match(compose, /TEST_PAGE_HOST: 0\.0\.0\.0/);
@@ -26,6 +27,13 @@ test('test page keeps module requests under the /jest route', async () => {
 
   assert.match(html, /<base href="\/jest\/">/);
   assert.match(html, /src="tests\/shipping-estimator-page\.mjs"/);
+});
+
+test('test page identifies itself as a development-only public lab', async () => {
+  const html = await readFile(new URL('./shipping-estimator.html', import.meta.url), 'utf8');
+
+  assert.match(html, /Development-only public lab\./);
+  assert.doesNotMatch(html, /Local-only harness\./);
 });
 
 test('ZIP field offers representative regional examples', async () => {

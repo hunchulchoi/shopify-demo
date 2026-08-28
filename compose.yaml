@@ -8,9 +8,15 @@ services:
       SHOPIFY_FLAG_STORE_PASSWORD: ${SHOPIFY_FLAG_STORE_PASSWORD:?Set SHOPIFY_FLAG_STORE_PASSWORD to a Shopify storefront password}
       STOREFRONT_API_HOST: 0.0.0.0
       STOREFRONT_API_PORT: "4180"
+      STOREFRONT_API_AUTH_TIMEOUT_MS: "10000"
     expose:
       - "4180"
     init: true
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4180/healthz').then((response) => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))"]
       interval: 10s
@@ -69,7 +75,7 @@ services:
     labels:
       traefik.enable: "true"
       traefik.docker.network: "traefik_default"
-      traefik.http.routers.shopify-demo-jest.rule: "Host(`shopify-demo.devfor.link`) && PathPrefix(`/jest`)"
+      traefik.http.routers.shopify-demo-jest.rule: "Host(`shopify-demo.devfor.link`) && (Path(`/jest`) || PathPrefix(`/jest/`))"
       traefik.http.routers.shopify-demo-jest.entrypoints: "web,websecure"
       traefik.http.routers.shopify-demo-jest.tls: "true"
       traefik.http.routers.shopify-demo-jest.priority: "100"

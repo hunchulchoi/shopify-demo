@@ -49,12 +49,14 @@ function environmentConfig(environment) {
   const host = environment.STOREFRONT_API_HOST?.trim() || '127.0.0.1';
   const port = Number(environment.STOREFRONT_API_PORT || 4180);
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid storefront API port');
-  return { origin: originUrl.origin, password, host, port };
+  const authTimeoutMs = Number(environment.STOREFRONT_API_AUTH_TIMEOUT_MS || 10_000);
+  if (!Number.isInteger(authTimeoutMs) || authTimeoutMs < 1) throw new Error('Invalid storefront authentication timeout');
+  return { origin: originUrl.origin, password, host, port, authTimeoutMs };
 }
 
 export async function startServer(environment = process.env) {
-  const { origin, password, host, port } = environmentConfig(environment);
-  const session = createStorefrontSession({ origin, password });
+  const { origin, password, host, port, authTimeoutMs } = environmentConfig(environment);
+  const session = createStorefrontSession({ origin, password, timeoutMs: authTimeoutMs });
   await session.authenticate();
   const server = createApp({ origin, session });
 

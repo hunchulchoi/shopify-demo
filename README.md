@@ -55,8 +55,19 @@ Build and start the proxy service in the existing Compose project:
 docker compose --project-name shopify-demo --env-file .env up -d --build storefront-api
 ```
 
-Verify product JSON, predictive search, an isolated cart add/read/clear flow,
-and the normal theme and Jest routes on the public development domain:
+The proxy accepts only these seven storefront Ajax routes:
+
+- `GET /products/{handle}.js`
+- `GET /search/suggest.json`
+- `GET /cart.js`
+- `POST /cart/add.js`
+- `POST /cart/update.js`
+- `POST /cart/change.js`
+- `POST /cart/clear.js`
+
+Verify product JSON, predictive search, an isolated cart
+add/read/update/change/clear flow, and the normal theme and Jest routes on the
+public development domain:
 
 ```bash
 npm run test:proxy:smoke

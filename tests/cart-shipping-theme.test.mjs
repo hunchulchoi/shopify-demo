@@ -81,6 +81,22 @@ test('cart estimator has accessible ZIP and result hooks', async () => {
   assert.match(cart, /data-shipping-estimate-result/);
 });
 
+test('cart estimator has a localized no-JavaScript fallback and no initially live controls', async () => {
+  const cart = await read('theme/sections/cart.liquid');
+  const locale = JSON.parse(await read('theme/locales/en.default.json'));
+
+  assert.equal(typeof locale.cart.shipping_estimator.javascript_unavailable, 'string');
+  assert.match(
+    cart,
+    /<noscript>[\s\S]*?\{\{ 'cart\.shipping_estimator\.javascript_unavailable' \| t \}\}[\s\S]*?<\/noscript>/,
+  );
+  assert.match(cart, /<div class="cart__shipping-estimator-controls" data-shipping-estimator-controls hidden>/);
+  const zipInput = /<input[^>]*data-shipping-zip[^>]*>/s.exec(cart)?.[0];
+  assert.ok(zipInput);
+  assert.match(zipInput, /\sdisabled(?:\s|>)/);
+  assert.match(cart, /<button type="button" data-shipping-estimate-submit disabled>/);
+});
+
 test('threshold progress is named by its localized group heading', async () => {
   const cart = await read('theme/sections/cart.liquid');
   assert.match(cart, /id="ShippingGroup-{{ section\.id }}-{{ shipping_group }}"/);

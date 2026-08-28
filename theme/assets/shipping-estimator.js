@@ -347,7 +347,17 @@ function setResultContent(root, { heading, region = '', rows = [], total = '', w
   return headingElement;
 }
 
+function setEstimatorControls(root, enabled) {
+  const controls = root.querySelector('[data-shipping-estimator-controls]');
+  const input = root.querySelector('[data-shipping-zip]');
+  const submit = root.querySelector('[data-shipping-estimate-submit]');
+  if (controls) controls.hidden = !enabled;
+  if (input) input.disabled = !enabled;
+  if (submit) submit.disabled = !enabled;
+}
+
 function showUnavailable(root) {
+  setEstimatorControls(root, false);
   const strings = estimatorStrings(root);
   setResultContent(root, {
     heading: strings.rulesLoadFailure,
@@ -387,6 +397,7 @@ export async function initializeShippingEstimator(root, options = {}) {
   if (!dataElement || !root || !form || !input || !submit) return;
   if (root.dataset.shippingEstimatorInitialized === 'true') return;
   root.dataset.shippingEstimatorInitialized = 'true';
+  setEstimatorControls(form, false);
 
   let data;
   try {
@@ -454,6 +465,7 @@ export async function initializeShippingEstimator(root, options = {}) {
       submitEstimate();
     }
   });
+  setEstimatorControls(form, true);
 }
 
 function cartSections(scope) {

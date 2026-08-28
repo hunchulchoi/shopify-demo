@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import * as shippingEstimator from '../theme/assets/shipping-estimator.js';
 
 import {
@@ -15,7 +16,7 @@ import {
 
 const regions = [
   { code: 'military', label: 'Military address', ranges: [[9000, 9899], [34000, 34099], [96200, 96699]] },
-  { code: 'unsupported', label: 'Unsupported US territory', ranges: [[600, 999], [96900, 96999]] },
+  { code: 'unsupported', label: 'Unsupported US territory', ranges: [[600, 999], [96799, 96799], [96900, 96999]] },
   { code: 'alaska', label: 'Alaska', ranges: [[99500, 99999]] },
   { code: 'hawaii', label: 'Hawaii', ranges: [[96700, 96899]] },
 ];
@@ -31,8 +32,16 @@ test('classifies exception ranges before contiguous ZIPs', () => {
   assert.equal(classifyZip('96815', regions).code, 'hawaii');
   assert.equal(classifyZip('96205', regions).code, 'military');
   assert.equal(classifyZip('00601', regions).code, 'unsupported');
+  assert.equal(classifyZip('96799', regions).code, 'unsupported');
   assert.equal(classifyZip('10001', regions).code, 'contiguous');
   assert.equal(classifyZip('bad', regions).code, 'invalid');
+});
+
+test('production shipping rules classify American Samoa before the Hawaii range', async () => {
+  const rules = JSON.parse(await readFile(new URL('../theme/assets/shipping-rules.json', import.meta.url), 'utf8'));
+
+  assert.equal(classifyZip('96799', rules.regions).code, 'unsupported');
+  assert.equal(classifyZip('96815', rules.regions).code, 'hawaii');
 });
 
 test('qualifies at the exact threshold and caps progress', () => {
@@ -246,12 +255,15 @@ function estimatorFixture(data) {
   };
   const input = {
     value: '',
+    disabled: true,
     focus() {},
     addEventListener(type, listener) { listeners.set(`input:${type}`, listener); },
   };
   const submit = {
+    disabled: true,
     addEventListener(type, listener) { listeners.set(`submit:${type}`, listener); },
   };
+  const controls = { hidden: true };
   const form = {
     dataset: {
       rulesLoadFailure: 'Estimate unavailable',
@@ -269,6 +281,7 @@ function estimatorFixture(data) {
     querySelector: (selector) => ({
       '[data-shipping-zip]': input,
       '[data-shipping-estimate-submit]': submit,
+      '[data-shipping-estimator-controls]': controls,
       '[data-shipping-estimate-result]': result,
     })[selector],
   };
@@ -288,8 +301,33 @@ function estimatorFixture(data) {
       '[data-shipping-groups]': groups,
     })[selector],
   };
-  return { section, input, result, heading, region, total, warnings, listeners };
+  return { section, form, controls, input, submit, result, heading, region, total, warnings, listeners };
 }
+
+test('keeps estimator controls inert until valid shipping rules finish loading', async () => {
+  const fixture = estimatorFixture({
+    items: [item('ground', 5000)],
+    config,
+    rulesUrl: '/assets/shipping-rules.json',
+  });
+  let releaseRules;
+  const rulesPending = new Promise((resolve) => { releaseRules = resolve; });
+  const initialization = shippingEstimator.initializeShippingEstimator(fixture.section, {
+    fetchFn: async () => ({ ok: true, json: async () => rulesPending }),
+    storage: null,
+  });
+
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(fixture.controls.hidden, true);
+  assert.equal(fixture.input.disabled, true);
+  assert.equal(fixture.submit.disabled, true);
+
+  releaseRules({ regions });
+  await initialization;
+  assert.equal(fixture.controls.hidden, false);
+  assert.equal(fixture.input.disabled, false);
+  assert.equal(fixture.submit.disabled, false);
+});
 
 test('storage failures remain best-effort and never replace an estimate', async () => {
   const fixture = estimatorFixture({
@@ -322,18 +360,30 @@ test('storage failures remain best-effort and never replace an estimate', async 
 
 test('malformed embedded or fetched rule data renders the unavailable state', async () => {
   const invalidData = estimatorFixture({ items: [], config: {}, rulesUrl: '/rules.json' });
+  invalidData.controls.hidden = false;
+  invalidData.input.disabled = false;
+  invalidData.submit.disabled = false;
   await shippingEstimator.initializeShippingEstimator(invalidData.section, {
     fetchFn: async () => { throw new Error('must not fetch invalid data'); },
     storage: null,
   });
   assert.equal(invalidData.heading.textContent, 'Estimate unavailable');
+  assert.equal(invalidData.controls.hidden, true);
+  assert.equal(invalidData.input.disabled, true);
+  assert.equal(invalidData.submit.disabled, true);
 
   const invalidRules = estimatorFixture({ items: [], config, rulesUrl: '/rules.json' });
+  invalidRules.controls.hidden = false;
+  invalidRules.input.disabled = false;
+  invalidRules.submit.disabled = false;
   await shippingEstimator.initializeShippingEstimator(invalidRules.section, {
     fetchFn: async () => ({ ok: true, json: async () => ({ regions: [{ code: 'alaska', ranges: [[99999, 99500]] }] }) }),
     storage: null,
   });
   assert.equal(invalidRules.heading.textContent, 'Estimate unavailable');
+  assert.equal(invalidRules.controls.hidden, true);
+  assert.equal(invalidRules.input.disabled, true);
+  assert.equal(invalidRules.submit.disabled, true);
 });
 
 test('section initialization is scoped and idempotent', async () => {

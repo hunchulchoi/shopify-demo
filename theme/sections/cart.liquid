@@ -150,7 +150,10 @@
           >
             <h3 id="ShippingEstimator-{{ section.id }}">{{ section.settings.estimator_heading | escape }}</h3>
             <p class="cart__shipping-estimator-explanation">{{ section.settings.estimator_explanation | escape }}</p>
-            <div class="cart__shipping-estimator-controls">
+            <noscript>
+              <p class="cart__shipping-estimator-explanation">{{ 'cart.shipping_estimator.javascript_unavailable' | t }}</p>
+            </noscript>
+            <div class="cart__shipping-estimator-controls" data-shipping-estimator-controls hidden>
               <label for="ShippingZip-{{ section.id }}">{{ 'cart.shipping_estimator.zip_label' | t }}</label>
               <div class="cart__shipping-estimator-input-row">
                 <input
@@ -162,8 +165,9 @@
                   autocomplete="postal-code"
                   placeholder="{{ 'cart.shipping_estimator.zip_placeholder' | t }}"
                   data-shipping-zip
+                  disabled
                 >
-                <button type="button" data-shipping-estimate-submit>{{ 'cart.shipping_estimator.estimate_button' | t }}</button>
+                <button type="button" data-shipping-estimate-submit disabled>{{ 'cart.shipping_estimator.estimate_button' | t }}</button>
               </div>
             </div>
             <div
