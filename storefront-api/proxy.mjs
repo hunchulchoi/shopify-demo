@@ -109,6 +109,7 @@ async function forwardResponse(upstream, response, additionalCookies = []) {
   }
   const cookies = [...filterSetCookies(setCookieValues(upstream.headers)), ...additionalCookies];
   if (cookies.length) response.setHeader('set-cookie', cookies);
+  if (additionalCookies.length) response.setHeader('cache-control', 'private, no-store');
   response.setHeader('x-content-type-options', 'nosniff');
 
   if (!upstream.body) {

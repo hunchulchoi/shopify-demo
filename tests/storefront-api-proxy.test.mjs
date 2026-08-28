@@ -252,6 +252,48 @@ async function createHarness({
   };
 }
 
+test('overrides public upstream caching when issuing or refreshing a proxy-session cookie', async (t) => {
+  const harness = await createHarness();
+  t.after(harness.close);
+  const browser = createBrowser(harness.proxy);
+
+  const response = await browser.request('/products/ambient-pantry-box.js');
+
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('cache-control'), 'private, no-store');
+  assert.ok(response.headers.getSetCookie()
+    .some((value) => value.startsWith('shopify_demo_proxy_session=')));
+
+  const refreshed = await browser.request('/products/ambient-pantry-box.js');
+  assert.equal(refreshed.headers.get('cache-control'), 'private, no-store');
+  assert.ok(refreshed.headers.getSetCookie()
+    .some((value) => value.startsWith('shopify_demo_proxy_session=')));
+});
+
+test('preserves safe upstream caching when no proxy-session cookie is issued', async (t) => {
+  const session = {
+    authenticate: async () => {},
+    getCookie: async () => 'storefront_digest=authenticated',
+    refresh: async () => 'storefront_digest=refreshed',
+  };
+  const fetchImpl = async () => new Response('{"handle":"ambient-pantry-box"}', {
+    status: 200,
+    headers: {
+      'content-type': 'application/json',
+      'cache-control': 'public, max-age=60',
+    },
+  });
+  const server = createApp({ origin: 'https://origin.example', session, fetchImpl });
+  const proxy = await listen(server);
+  t.after(() => close(server));
+
+  const response = await fetch(`${proxy}/products/ambient-pantry-box.js`);
+
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('cache-control'), 'public, max-age=60');
+  assert.equal(response.headers.getSetCookie().length, 0);
+});
+
 test('passes product/search and preserves one client cart', async (t) => {
   const harness = await createHarness();
   t.after(harness.close);
@@ -260,7 +302,6 @@ test('passes product/search and preserves one client cart', async (t) => {
   const product = await browser.request('/products/ambient-pantry-box.js');
   assert.equal(product.status, 200);
   assert.equal((await product.json()).handle, 'ambient-pantry-box');
-  assert.equal(product.headers.get('cache-control'), 'public, max-age=60');
   assert.equal(product.headers.get('x-content-type-options'), 'nosniff');
   assert.equal(product.headers.has('x-upstream-secret'), false);
 
