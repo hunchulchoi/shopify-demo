@@ -18,3 +18,10 @@
 - `npm run theme:check` — 43 files inspected, no offenses.
 - `git diff --check` — clean.
 - Reviewed data flow: grouped subtotals use only normalized metafield-derived embedded data; merchant settings remain integer cents; DOM output uses `textContent`; the UI is only an estimate and does not affect Checkout.
+
+## Fix round 1
+
+- RED: Module-loading and unknown-group presentation tests failed before the repair.
+- GREEN: The nonempty cart now loads `shipping-estimator.js` once as a module; blank and unsupported group keys aggregate into the localized unavailable `unknown` card.
+- Verification: `npm test` passed, `npm run theme:check` inspected 43 files with no offenses, and `git diff --check` was clean.
+- Self-review: Known group keys retain their original cards and threshold behavior; only unsupported keys normalize to `unknown`, which uses the existing unavailable message and `textContent` output.

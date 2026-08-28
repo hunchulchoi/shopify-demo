@@ -104,7 +104,17 @@ export function renderShippingGroups(root, groups, config, currencyFormatter) {
   if (!container) return;
 
   const formatCurrency = currencyFormatter || ((cents) => `$${(Number(cents || 0) / 100).toFixed(2)}`);
-  const groupByType = new Map(groups.map((group) => [group.shippingType, group]));
+  const knownGroupTypes = new Set(['ground', 'cold', 'frozen', 'free', 'restricted']);
+  const groupByType = groups.reduce((groupMap, group) => {
+    const shippingType = knownGroupTypes.has(group.shippingType) ? group.shippingType : 'unknown';
+    const existing = groupMap.get(shippingType);
+    groupMap.set(shippingType, {
+      ...group,
+      shippingType,
+      subtotalCents: (existing?.subtotalCents || 0) + (Number(group.subtotalCents) || 0),
+    });
+    return groupMap;
+  }, new Map());
   let visibleGroups = 0;
 
   container.querySelectorAll('[data-shipping-group]').forEach((card) => {
@@ -123,7 +133,7 @@ export function renderShippingGroups(root, groups, config, currencyFormatter) {
     const progress = card.querySelector('[data-threshold-progress]');
     if (group.shippingType === 'free') {
       if (message) message.textContent = message.dataset.alwaysFree || '';
-    } else if (group.shippingType === 'restricted') {
+    } else if (['restricted', 'unknown'].includes(group.shippingType)) {
       if (message) message.textContent = message.dataset.estimateUnavailable || '';
     } else {
       const threshold = calculateThreshold(group.subtotalCents, config[group.shippingType]?.thresholdCents ?? 0);

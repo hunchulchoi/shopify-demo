@@ -7,6 +7,7 @@ import {
   calculateThreshold,
   groupCartItems,
   estimateShipping,
+  renderShippingGroups,
 } from '../theme/assets/shipping-estimator.js';
 
 const regions = [
@@ -112,4 +113,33 @@ test('fails closed for military, restricted, and unknown groups', () => {
   assert.equal(estimateShipping([item('ground', 5000)], '00601', config, regions).ok, false);
   assert.equal(estimateShipping([item('restricted', 5000)], '10001', config, regions).ok, false);
   assert.equal(estimateShipping([item('', 5000)], '10001', config, regions).ok, false);
+});
+
+test('renders blank and unsupported shipping types in the unavailable unknown group', () => {
+  const unknownSubtotal = { dataset: { groupSubtotalTemplate: 'Group subtotal: [subtotal]' }, textContent: '' };
+  const unknownMessage = { dataset: { estimateUnavailable: 'Estimate unavailable' }, textContent: '' };
+  const unknownCard = {
+    dataset: { shippingGroup: 'unknown' },
+    hidden: true,
+    querySelector: (selector) => ({
+      '[data-group-subtotal]': unknownSubtotal,
+      '[data-threshold-message]': unknownMessage,
+      '[data-threshold-progress]': null,
+    })[selector],
+  };
+  const container = {
+    hidden: true,
+    querySelectorAll: () => [unknownCard],
+  };
+  const root = { querySelector: () => container };
+
+  renderShippingGroups(root, [
+    { shippingType: '', subtotalCents: 500 },
+    { shippingType: 'overnight', subtotalCents: 1200 },
+  ], config, (cents) => `$${(cents / 100).toFixed(2)}`);
+
+  assert.equal(container.hidden, false);
+  assert.equal(unknownCard.hidden, false);
+  assert.equal(unknownSubtotal.textContent, 'Group subtotal: $17.00');
+  assert.equal(unknownMessage.textContent, 'Estimate unavailable');
 });

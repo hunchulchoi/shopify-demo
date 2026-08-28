@@ -68,7 +68,7 @@
           <section class="cart__shipping-groups" aria-labelledby="ShippingGroups-{{ section.id }}" data-shipping-groups hidden>
             <h2 id="ShippingGroups-{{ section.id }}">{{ 'cart.shipping_estimator.title' | t }}</h2>
 
-            {% assign shipping_groups = 'ground,cold,frozen,free,restricted' | split: ',' %}
+            {% assign shipping_groups = 'ground,cold,frozen,free,restricted,unknown' | split: ',' %}
             {% for shipping_group in shipping_groups %}
               <article class="cart__shipping-group cart__shipping-group--{{ shipping_group }}" data-shipping-group="{{ shipping_group }}" hidden>
                 <h3>
@@ -78,6 +78,7 @@
                     {% when 'frozen' %}{{ 'cart.shipping_estimator.groups.frozen' | t }}
                     {% when 'free' %}{{ 'cart.shipping_estimator.groups.free' | t }}
                     {% when 'restricted' %}{{ 'cart.shipping_estimator.groups.restricted' | t }}
+                    {% when 'unknown' %}{{ 'cart.shipping_estimator.groups.unknown' | t }}
                   {% endcase %}
                 </h3>
                 <p
@@ -124,6 +125,7 @@
       </div>
     </form>
     {% render 'cart-shipping-data' %}
+    <script src="{{ 'shipping-estimator.js' | asset_url }}" type="module"></script>
   {% else %}
     <div class="cart__empty">
       <div class="cart__empty-icon" aria-hidden="true">↗</div>
@@ -369,6 +371,10 @@
 
   .cart__shipping-group--restricted {
     background: #fff0ee;
+  }
+
+  .cart__shipping-group--unknown {
+    background: #f4f1ec;
   }
 
   .cart__summary {

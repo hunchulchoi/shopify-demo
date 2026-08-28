@@ -46,3 +46,8 @@ test('cart provides shipping group and threshold rendering hooks', async () => {
     'data-threshold-progress', 'data-threshold-message',
   ]) assert.match(cart, new RegExp(hook));
 });
+
+test('cart loads the shipping group module once with its estimator data', async () => {
+  const cart = await read('theme/sections/cart.liquid');
+  assert.match(cart, /<script src="\{\{ 'shipping-estimator\.js' \| asset_url \}\}" type="module"><\/script>/);
+});
