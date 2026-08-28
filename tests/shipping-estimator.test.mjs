@@ -110,6 +110,11 @@ test('adds Alaska surcharge to ground and rejects cold', () => {
   assert.deepEqual(mixed.warnings, ['cold-region-unavailable']);
 });
 
+test('adds the $20 ground surcharge in Hawaii', () => {
+  const ground = estimateShipping([item('ground', 5000)], '96815', config, regions);
+  assert.equal(ground.totalCents, 3299);
+});
+
 test('uses unavailable presentation for cold and frozen groups blocked in Alaska or Hawaii', () => {
   const alaskaCold = estimateShipping([item('cold', 15000, 'refrigerated')], '99501', config, regions).groups[0];
   const hawaiiFrozen = estimateShipping([item('frozen', 20000, 'frozen')], '96815', config, regions).groups[0];

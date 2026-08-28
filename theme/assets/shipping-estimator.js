@@ -76,7 +76,7 @@ export function estimateShipping(items, zip, config, regionRules) {
     }
     if (['military', 'unsupported', 'invalid'].includes(region.code)) groupAvailable = false;
     const threshold = calculateThreshold(group.subtotalCents, rule?.thresholdCents ?? 0);
-    const surcharge = region.code === 'alaska' && group.shippingType === 'ground'
+    const surcharge = ['alaska', 'hawaii'].includes(region.code) && group.shippingType === 'ground'
       ? (config.surchargeCents ?? 0)
       : 0;
     const rateCents = group.shippingType === 'free' || threshold.qualified

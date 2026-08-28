@@ -23,3 +23,8 @@
 
 - Steps 5–7: development-theme synchronization logs, isolated-cart HTTP checks, desktop/mobile browser scenarios and screenshots, and HTTPS `/cart` response verification.
 - No live theme was modified or published; no estimate is written into cart or Checkout data.
+
+## Fix round 1: Hawaii Ground surcharge
+
+- RED: Added `adds the $20 ground surcharge in Hawaii`; `node --test tests/shipping-estimator.test.mjs` failed because a Hawaii Ground cart returned the base 1299¢ instead of 3299¢.
+- GREEN: `estimateShipping` now applies `config.surchargeCents` to Ground in either Alaska or Hawaii. The focused test passed after the one-condition change.
