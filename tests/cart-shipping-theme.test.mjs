@@ -31,6 +31,20 @@ test('cart exposes every estimator amount as a merchant cent setting', async () 
   }
 });
 
+test('cart exposes safely rendered merchant estimator copy with defaults', async () => {
+  const cart = await read('theme/sections/cart.liquid');
+  const settings = {
+    estimator_heading: 'Estimate shipping',
+    estimator_explanation: 'Enter your ZIP code for a delivery estimate before checkout.',
+    estimator_disclaimer: 'This estimate is not a checkout rate. Final shipping options and charges are confirmed at checkout.',
+  };
+
+  for (const [id, value] of Object.entries(settings)) {
+    assert.match(cart, new RegExp(`"id": "${id}"[\\s\\S]*?"default": "${value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"`));
+    assert.match(cart, new RegExp(`section\\.settings\\.${id}[^}]*\\| escape`));
+  }
+});
+
 test('cart passes merchant cent settings to the estimator unchanged', async () => {
   const snippet = await read('theme/snippets/cart-shipping-data.liquid');
   assert.match(snippet, /"rateCents": \{\{ section\.settings\.ground_rate \| json \}\}/);
@@ -62,6 +76,34 @@ test('cart estimator has accessible ZIP and result hooks', async () => {
   assert.match(cart, /data-shipping-estimate-result/);
 });
 
+test('threshold progress is named by its localized group heading', async () => {
+  const cart = await read('theme/sections/cart.liquid');
+  assert.match(cart, /id="ShippingGroup-{{ section\.id }}-{{ shipping_group }}"/);
+  assert.match(
+    cart,
+    /<progress[^>]+aria-labelledby="ShippingGroup-{{ section\.id }}-{{ shipping_group }}"[^>]*data-threshold-progress/,
+  );
+});
+
+test('cart supplies locale-derived region labels to the estimator', async () => {
+  const cart = await read('theme/sections/cart.liquid');
+  const locale = JSON.parse(await read('theme/locales/en.default.json'));
+
+  for (const code of ['contiguous', 'alaska', 'hawaii', 'military', 'unsupported']) {
+    assert.equal(typeof locale.cart.shipping_estimator.regions[code], 'string');
+    assert.match(cart, new RegExp(`data-region-${code}="\\{\\{ 'cart\\.shipping_estimator\\.regions\\.${code}' \\| t \\| escape \\}\\}"`));
+  }
+});
+
+test('regional restriction copy remains estimate-only', async () => {
+  const locale = JSON.parse(await read('theme/locales/en.default.json'));
+  const message = locale.cart.shipping_estimator.cold_frozen_regional_restriction;
+
+  assert.match(message, /estimate/i);
+  assert.match(message, /checkout/i);
+  assert.doesNotMatch(message, /items are unavailable/i);
+});
+
 test('cart preserves native cart actions while estimates remain checkout-authoritative', async () => {
   const cart = await read('theme/sections/cart.liquid');
   const locale = JSON.parse(await read('theme/locales/en.default.json'));
@@ -70,7 +112,7 @@ test('cart preserves native cart actions while estimates remain checkout-authori
   assert.match(cart, /name="updates\[\]"/);
   assert.match(cart, /href="\{\{ item\.url_to_remove \}\}"/);
   assert.match(cart, /<button class="cart__checkout" type="submit" name="checkout">/);
-  assert.match(cart, /data-checkout-authority="\{\{ 'cart\.shipping_estimator\.checkout_authority' \| t \| escape \}\}"/);
+  assert.match(cart, /data-checkout-authority="\{\{ section\.settings\.estimator_disclaimer \| escape \}\}"/);
   assert.match(locale.cart.shipping_estimator.checkout_authority, /Final shipping options and charges are confirmed at checkout\./);
   assert.doesNotMatch(cart, /name="(?:attributes|properties|checkout\[[^\]]+\])[^\"]*shipping/i);
 });

@@ -45,11 +45,18 @@
       "invalid_zip": "Enter a valid five-digit ZIP code.",
       "unsupported_region": "Shipping estimates are not available for this destination.",
       "military_unavailable": "Shipping estimates are not available for military addresses.",
-      "cold_frozen_regional_restriction": "Refrigerated and frozen items are unavailable for this destination.",
+      "cold_frozen_regional_restriction": "This estimate cannot confirm refrigerated or frozen shipping for this destination. Checkout confirms eligibility and available options.",
       "restricted_item_warning": "This cart contains an item with restricted shipping.",
       "unknown_type_warning": "A shipping estimate is unavailable for one or more items.",
       "rules_load_failure": "Shipping estimates are temporarily unavailable. You can still continue to checkout.",
       "checkout_authority": "This estimate is not a checkout rate. Final shipping options and charges are confirmed at checkout.",
+      "regions": {
+        "contiguous": "Contiguous United States",
+        "alaska": "Alaska",
+        "hawaii": "Hawaii",
+        "military": "Military address",
+        "unsupported": "Unsupported US territory"
+      },
       "groups": {
         "ground": "Ground shipping",
         "cold": "Refrigerated shipping",
@@ -59,8 +66,9 @@
         "unknown": "Shipping details"
       },
       "group_subtotal": "Group subtotal: {{ subtotal }}",
-      "threshold_remaining": "Add {{ amount }} for free shipping.",
-      "threshold_met": "This group qualifies for free shipping.",
+      "threshold_remaining": "Add {{ amount }} to meet this group's shipping threshold. Regional rules may still apply.",
+      "threshold_met": "This group's shipping threshold is met. Regional rules may still apply.",
+      "threshold_regional_surcharge": "Threshold met. This estimate still includes a regional surcharge.",
       "always_free": "This group always ships free.",
       "estimate_unavailable": "A shipping estimate is unavailable for this group."
     }

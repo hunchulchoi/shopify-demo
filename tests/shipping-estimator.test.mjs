@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import * as shippingEstimator from '../theme/assets/shipping-estimator.js';
 
 import {
   normalizeZip,
@@ -115,6 +116,23 @@ test('adds the $20 ground surcharge in Hawaii', () => {
   assert.equal(ground.totalCents, 3299);
 });
 
+test('keeps regional ground surcharges at and above the free-shipping threshold', () => {
+  for (const [zip, region] of [['99501', 'alaska'], ['96815', 'hawaii']]) {
+    for (const subtotalCents of [10000, 12500]) {
+      const result = estimateShipping([item('ground', subtotalCents)], zip, config, regions);
+      const ground = result.groups[0];
+
+      assert.equal(result.region.code, region);
+      assert.equal(result.totalCents, 2000);
+      assert.equal(ground.rateCents, 2000);
+      assert.deepEqual(getShippingGroupPresentation(ground, config), {
+        state: 'regional-surcharge',
+        progressPercent: 100,
+      });
+    }
+  }
+});
+
 test('uses unavailable presentation for cold and frozen groups blocked in Alaska or Hawaii', () => {
   const alaskaCold = estimateShipping([item('cold', 15000, 'refrigerated')], '99501', config, regions).groups[0];
   const hawaiiFrozen = estimateShipping([item('frozen', 20000, 'frozen')], '96815', config, regions).groups[0];
@@ -147,6 +165,222 @@ test('fails closed for military, restricted, and unknown groups', () => {
   assert.equal(estimateShipping([item('ground', 5000)], '00601', config, regions).ok, false);
   assert.equal(estimateShipping([item('restricted', 5000)], '10001', config, regions).ok, false);
   assert.equal(estimateShipping([item('', 5000)], '10001', config, regions).ok, false);
+});
+
+test('groups reserved shipping-type keys without touching object prototypes', () => {
+  const groups = groupCartItems([item('__proto__', 500), item('constructor', 700)]);
+
+  assert.equal(Object.getPrototypeOf(groups), null);
+  assert.equal(groups.__proto__.subtotalCents, 500);
+  assert.equal(groups.constructor.subtotalCents, 700);
+  assert.equal(estimateShipping([item('__proto__', 500)], '10001', config, regions).ok, false);
+});
+
+test('rejects malformed embedded estimator data at the browser boundary', () => {
+  const validData = {
+    items: [item('ground', 5000)],
+    config,
+    rulesUrl: '/assets/shipping-rules.json',
+  };
+  const malformed = [
+    null,
+    [],
+    {},
+    { ...validData, items: {} },
+    { ...validData, items: [{}] },
+    { ...validData, items: [{ ...item('ground', 5000), quantity: -1 }] },
+    { ...validData, items: [{ ...item('ground', 5000), linePriceCents: '5000' }] },
+    { ...validData, config: null },
+    { ...validData, config: { ...config, surchargeCents: -1 } },
+    { ...validData, config: { ...config, ground: { rateCents: 1299, thresholdCents: '10000' } } },
+    { ...validData, rulesUrl: '' },
+  ];
+
+  assert.equal(shippingEstimator.isValidEstimatorData(validData), true);
+  for (const value of malformed) assert.equal(shippingEstimator.isValidEstimatorData(value), false);
+});
+
+test('rejects malformed region and range data before classification', () => {
+  const validRules = { regions };
+  const malformed = [
+    null,
+    [],
+    {},
+    { regions: {} },
+    { regions: [{}] },
+    { regions: [{ code: 'alaska', label: 'Alaska', ranges: {} }] },
+    { regions: [{ code: 'alaska', label: 'Alaska', ranges: [[99500]] }] },
+    { regions: [{ code: 'alaska', label: 'Alaska', ranges: [[99999, 99500]] }] },
+    { regions: [{ code: 'alaska', label: 'Alaska', ranges: [[99500, 100000]] }] },
+    { regions: [{ code: '__proto__', label: 'Bad', ranges: [[99500, 99999]] }] },
+    { regions: [...regions, regions[0]] },
+  ];
+
+  assert.equal(shippingEstimator.isValidShippingRules(validRules), true);
+  for (const value of malformed) assert.equal(shippingEstimator.isValidShippingRules(value), false);
+});
+
+function estimatorFixture(data) {
+  const listeners = new Map();
+  const makeList = () => ({
+    children: [],
+    replaceChildren() { this.children = []; },
+    append(child) { this.children.push(child); },
+  });
+  const heading = { textContent: '', focusCount: 0, focus() { this.focusCount += 1; } };
+  const region = { textContent: '' };
+  const total = { textContent: '' };
+  const disclaimer = { textContent: '' };
+  const rows = makeList();
+  const warnings = makeList();
+  const result = {
+    hidden: true,
+    querySelector: (selector) => ({
+      '[data-shipping-estimate-heading]': heading,
+      '[data-shipping-estimate-region]': region,
+      '[data-shipping-estimate-groups]': rows,
+      '[data-shipping-estimate-total]': total,
+      '[data-shipping-estimate-warnings]': warnings,
+      '[data-shipping-estimate-disclaimer]': disclaimer,
+    })[selector],
+  };
+  const input = {
+    value: '',
+    focus() {},
+    addEventListener(type, listener) { listeners.set(`input:${type}`, listener); },
+  };
+  const submit = {
+    addEventListener(type, listener) { listeners.set(`submit:${type}`, listener); },
+  };
+  const form = {
+    dataset: {
+      rulesLoadFailure: 'Estimate unavailable',
+      checkoutAuthority: 'Checkout decides',
+      resultHeading: 'Shipping estimate',
+      unavailable: 'Unavailable',
+      regionTemplate: 'Delivery region: [region]',
+      regionContiguous: 'Localized contiguous region',
+      regionAlaska: 'Localized Alaska region',
+      regionHawaii: 'Localized Hawaii region',
+      regionMilitary: 'Localized military region',
+      regionUnsupported: 'Localized unsupported region',
+      shippingGroupGround: 'Ground shipping',
+    },
+    querySelector: (selector) => ({
+      '[data-shipping-zip]': input,
+      '[data-shipping-estimate-submit]': submit,
+      '[data-shipping-estimate-result]': result,
+    })[selector],
+  };
+  const groups = { hidden: true, querySelectorAll: () => [] };
+  const documentRef = {
+    documentElement: { lang: 'en-US' },
+    createElement: () => ({ textContent: '', append() {} }),
+  };
+  form.ownerDocument = documentRef;
+  const section = {
+    dataset: {},
+    ownerDocument: documentRef,
+    matches: (selector) => selector === '.cart',
+    querySelector: (selector) => ({
+      '[data-shipping-estimator-data]': { textContent: JSON.stringify(data) },
+      '[data-shipping-estimator-form]': form,
+      '[data-shipping-groups]': groups,
+    })[selector],
+  };
+  return { section, input, result, heading, region, total, warnings, listeners };
+}
+
+test('storage failures remain best-effort and never replace an estimate', async () => {
+  const fixture = estimatorFixture({
+    items: [item('ground', 5000)],
+    config,
+    rulesUrl: '/assets/shipping-rules.json',
+  });
+  let fetchCount = 0;
+  const fetchFn = async () => {
+    fetchCount += 1;
+    return { ok: true, json: async () => ({ regions }) };
+  };
+  const storage = {
+    getItem() { throw new Error('storage read denied'); },
+    setItem() { throw new Error('storage write denied'); },
+  };
+
+  await shippingEstimator.initializeShippingEstimator(fixture.section, { fetchFn, storage });
+  assert.equal(fetchCount, 1);
+  assert.equal(typeof fixture.listeners.get('submit:click'), 'function');
+
+  fixture.input.value = '10001';
+  fixture.listeners.get('submit:click')();
+
+  assert.equal(fixture.heading.textContent, 'Shipping estimate');
+  assert.equal(fixture.region.textContent, 'Delivery region: Localized contiguous region');
+  assert.equal(fixture.total.textContent, '$12.99');
+  assert.equal(fixture.heading.focusCount, 1);
+});
+
+test('malformed embedded or fetched rule data renders the unavailable state', async () => {
+  const invalidData = estimatorFixture({ items: [], config: {}, rulesUrl: '/rules.json' });
+  await shippingEstimator.initializeShippingEstimator(invalidData.section, {
+    fetchFn: async () => { throw new Error('must not fetch invalid data'); },
+    storage: null,
+  });
+  assert.equal(invalidData.heading.textContent, 'Estimate unavailable');
+
+  const invalidRules = estimatorFixture({ items: [], config, rulesUrl: '/rules.json' });
+  await shippingEstimator.initializeShippingEstimator(invalidRules.section, {
+    fetchFn: async () => ({ ok: true, json: async () => ({ regions: [{ code: 'alaska', ranges: [[99999, 99500]] }] }) }),
+    storage: null,
+  });
+  assert.equal(invalidRules.heading.textContent, 'Estimate unavailable');
+});
+
+test('section initialization is scoped and idempotent', async () => {
+  const first = estimatorFixture({ items: [], config, rulesUrl: '/rules.json' });
+  const second = estimatorFixture({ items: [], config, rulesUrl: '/rules.json' });
+  let fetchCount = 0;
+  const options = {
+    fetchFn: async () => {
+      fetchCount += 1;
+      return { ok: true, json: async () => ({ regions }) };
+    },
+    storage: null,
+  };
+  const scope = { querySelectorAll: () => [first.section, second.section] };
+
+  await shippingEstimator.initializeShippingEstimators(scope, options);
+  await shippingEstimator.initializeShippingEstimator(first.section, options);
+
+  assert.equal(fetchCount, 2);
+  assert.equal(first.listeners.size, 2);
+  assert.equal(second.listeners.size, 2);
+});
+
+test('Theme Editor section loads initialize only the loaded cart section', async () => {
+  const initial = estimatorFixture({ items: [], config, rulesUrl: '/rules.json' });
+  const loaded = estimatorFixture({ items: [], config, rulesUrl: '/rules.json' });
+  let sectionLoad;
+  let fetchCount = 0;
+  const documentRef = {
+    querySelectorAll: () => [initial.section],
+    addEventListener(type, listener) {
+      if (type === 'shopify:section:load') sectionLoad = listener;
+    },
+  };
+  const options = {
+    fetchFn: async () => {
+      fetchCount += 1;
+      return { ok: true, json: async () => ({ regions }) };
+    },
+    storage: null,
+  };
+
+  await shippingEstimator.startShippingEstimators(documentRef, options);
+  await sectionLoad({ target: { querySelectorAll: () => [loaded.section] } });
+
+  assert.equal(fetchCount, 2);
+  assert.equal(loaded.listeners.size, 2);
 });
 
 test('renders blank and unsupported shipping types in the unavailable unknown group', () => {

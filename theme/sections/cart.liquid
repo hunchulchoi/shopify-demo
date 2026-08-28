@@ -71,7 +71,7 @@
             {% assign shipping_groups = 'ground,cold,frozen,free,restricted,unknown' | split: ',' %}
             {% for shipping_group in shipping_groups %}
               <article class="cart__shipping-group cart__shipping-group--{{ shipping_group }}" data-shipping-group="{{ shipping_group }}" hidden>
-                <h3>
+                <h3 id="ShippingGroup-{{ section.id }}-{{ shipping_group }}">
                   {% case shipping_group %}
                     {% when 'ground' %}{{ 'cart.shipping_estimator.groups.ground' | t }}
                     {% when 'cold' %}{{ 'cart.shipping_estimator.groups.cold' | t }}
@@ -88,12 +88,19 @@
                 ></p>
 
                 {% if shipping_group == 'ground' or shipping_group == 'cold' or shipping_group == 'frozen' %}
-                  <progress class="cart__threshold-progress" max="100" value="0" data-threshold-progress></progress>
+                  <progress
+                    class="cart__threshold-progress"
+                    max="100"
+                    value="0"
+                    aria-labelledby="ShippingGroup-{{ section.id }}-{{ shipping_group }}"
+                    data-threshold-progress
+                  ></progress>
                   <p
                     class="cart__threshold-message"
                     data-threshold-message
                     data-threshold-remaining-template="{{ 'cart.shipping_estimator.threshold_remaining' | t: amount: '[amount]' | escape }}"
                     data-threshold-met="{{ 'cart.shipping_estimator.threshold_met' | t | escape }}"
+                    data-threshold-regional-surcharge="{{ 'cart.shipping_estimator.threshold_regional_surcharge' | t | escape }}"
                   ></p>
                 {% elsif shipping_group == 'free' %}
                   <p class="cart__threshold-message" data-threshold-message data-always-free="{{ 'cart.shipping_estimator.always_free' | t | escape }}"></p>
@@ -125,10 +132,15 @@
             data-restricted-item-warning="{{ 'cart.shipping_estimator.restricted_item_warning' | t | escape }}"
             data-unknown-type-warning="{{ 'cart.shipping_estimator.unknown_type_warning' | t | escape }}"
             data-rules-load-failure="{{ 'cart.shipping_estimator.rules_load_failure' | t | escape }}"
-            data-checkout-authority="{{ 'cart.shipping_estimator.checkout_authority' | t | escape }}"
+            data-checkout-authority="{{ section.settings.estimator_disclaimer | escape }}"
             data-result-heading="{{ 'cart.shipping_estimator.result_heading' | t | escape }}"
             data-unavailable="{{ 'cart.shipping_estimator.unavailable' | t | escape }}"
             data-region-template="{{ 'cart.shipping_estimator.region' | t: region: '[region]' | escape }}"
+            data-region-contiguous="{{ 'cart.shipping_estimator.regions.contiguous' | t | escape }}"
+            data-region-alaska="{{ 'cart.shipping_estimator.regions.alaska' | t | escape }}"
+            data-region-hawaii="{{ 'cart.shipping_estimator.regions.hawaii' | t | escape }}"
+            data-region-military="{{ 'cart.shipping_estimator.regions.military' | t | escape }}"
+            data-region-unsupported="{{ 'cart.shipping_estimator.regions.unsupported' | t | escape }}"
             data-shipping-group-ground="{{ 'cart.shipping_estimator.groups.ground' | t | escape }}"
             data-shipping-group-cold="{{ 'cart.shipping_estimator.groups.cold' | t | escape }}"
             data-shipping-group-frozen="{{ 'cart.shipping_estimator.groups.frozen' | t | escape }}"
@@ -136,8 +148,8 @@
             data-shipping-group-restricted="{{ 'cart.shipping_estimator.groups.restricted' | t | escape }}"
             data-shipping-group-unknown="{{ 'cart.shipping_estimator.groups.unknown' | t | escape }}"
           >
-            <h3 id="ShippingEstimator-{{ section.id }}">{{ 'cart.shipping_estimator.heading' | t }}</h3>
-            <p class="cart__shipping-estimator-explanation">{{ 'cart.shipping_estimator.explanation' | t }}</p>
+            <h3 id="ShippingEstimator-{{ section.id }}">{{ section.settings.estimator_heading | escape }}</h3>
+            <p class="cart__shipping-estimator-explanation">{{ section.settings.estimator_explanation | escape }}</p>
             <div class="cart__shipping-estimator-controls">
               <label for="ShippingZip-{{ section.id }}">{{ 'cart.shipping_estimator.zip_label' | t }}</label>
               <div class="cart__shipping-estimator-input-row">
@@ -714,6 +726,24 @@
 {
   "name": "t:general.cart",
   "settings": [
+    {
+      "type": "text",
+      "id": "estimator_heading",
+      "label": "Shipping estimator heading",
+      "default": "Estimate shipping"
+    },
+    {
+      "type": "textarea",
+      "id": "estimator_explanation",
+      "label": "Shipping estimator explanatory note",
+      "default": "Enter your ZIP code for a delivery estimate before checkout."
+    },
+    {
+      "type": "textarea",
+      "id": "estimator_disclaimer",
+      "label": "Shipping estimator checkout disclaimer",
+      "default": "This estimate is not a checkout rate. Final shipping options and charges are confirmed at checkout."
+    },
     {
       "type": "number",
       "id": "ground_rate",

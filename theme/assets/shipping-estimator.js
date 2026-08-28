@@ -3,6 +3,73 @@ export function normalizeZip(value) {
   return /^\d{5}$/.test(normalized) ? normalized : '';
 }
 
+const SHIPPING_TYPES = new Set(['ground', 'cold', 'frozen', 'free', 'restricted']);
+const CONFIGURED_TYPES = ['ground', 'cold', 'frozen'];
+const REGION_CODES = new Set(['military', 'unsupported', 'alaska', 'hawaii']);
+
+function isRecord(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isNonNegativeInteger(value) {
+  return Number.isInteger(value) && value >= 0;
+}
+
+function isValidItem(item) {
+  return isRecord(item)
+    && typeof item.key === 'string'
+    && typeof item.title === 'string'
+    && Number.isInteger(item.quantity)
+    && item.quantity > 0
+    && isNonNegativeInteger(item.linePriceCents)
+    && typeof item.temperatureType === 'string'
+    && typeof item.shippingType === 'string';
+}
+
+function isValidConfig(config) {
+  return isRecord(config)
+    && CONFIGURED_TYPES.every((shippingType) => (
+      isRecord(config[shippingType])
+      && isNonNegativeInteger(config[shippingType].rateCents)
+      && isNonNegativeInteger(config[shippingType].thresholdCents)
+    ))
+    && isNonNegativeInteger(config.surchargeCents);
+}
+
+export function isValidEstimatorData(data) {
+  return isRecord(data)
+    && Array.isArray(data.items)
+    && data.items.every(isValidItem)
+    && isValidConfig(data.config)
+    && typeof data.rulesUrl === 'string'
+    && data.rulesUrl.trim().length > 0;
+}
+
+function isValidRange(range) {
+  return Array.isArray(range)
+    && range.length === 2
+    && range.every((boundary) => Number.isInteger(boundary) && boundary >= 0 && boundary <= 99999)
+    && range[0] <= range[1];
+}
+
+function isValidRegion(region) {
+  return isRecord(region)
+    && REGION_CODES.has(region.code)
+    && typeof region.label === 'string'
+    && region.label.trim().length > 0
+    && Array.isArray(region.ranges)
+    && region.ranges.length > 0
+    && region.ranges.every(isValidRange);
+}
+
+export function isValidShippingRules(rules) {
+  if (!isRecord(rules) || !Array.isArray(rules.regions) || !rules.regions.every(isValidRegion)) return false;
+  const codes = new Set(rules.regions.map(({ code }) => code));
+  return rules.regions.length === REGION_CODES.size
+    && REGION_CODES.size === codes.size
+    && [...REGION_CODES].every((code) => codes.has(code));
+}
+
 export function classifyZip(value, regionRules) {
   const zip = normalizeZip(value);
   if (!zip) return { code: 'invalid', label: 'Invalid ZIP code' };
@@ -47,7 +114,7 @@ export function groupCartItems(items) {
     }
     group.items.push(item);
     return groups;
-  }, {});
+  }, Object.create(null));
 }
 
 export function estimateShipping(items, zip, config, regionRules) {
@@ -64,7 +131,7 @@ export function estimateShipping(items, zip, config, regionRules) {
   const groupResults = Object.values(groups).map((group) => {
     const isFree = group.shippingType === 'free';
     const rule = isFree ? { rateCents: 0, thresholdCents: 0 } : config[group.shippingType];
-    const knownType = ['ground', 'cold', 'frozen', 'free'].includes(group.shippingType);
+    const knownType = SHIPPING_TYPES.has(group.shippingType) && group.shippingType !== 'restricted';
     const available = Boolean(rule && knownType && !['military', 'unsupported', 'invalid'].includes(region.code));
     let groupAvailable = available;
     if (!knownType || !rule) addWarning(group.shippingType ? `${group.shippingType}-unavailable` : 'unknown-shipping-type');
@@ -79,9 +146,10 @@ export function estimateShipping(items, zip, config, regionRules) {
     const surcharge = ['alaska', 'hawaii'].includes(region.code) && group.shippingType === 'ground'
       ? (config.surchargeCents ?? 0)
       : 0;
-    const rateCents = group.shippingType === 'free' || threshold.qualified
+    const baseRateCents = group.shippingType === 'free' || threshold.qualified
       ? 0
-      : (rule?.rateCents ?? 0) + surcharge;
+      : (rule?.rateCents ?? 0);
+    const rateCents = baseRateCents + surcharge;
     return { ...group, rateCents, threshold, available: groupAvailable };
   });
 
@@ -117,6 +185,9 @@ export function getShippingGroupPresentation(group, config) {
     group.subtotalCents,
     config[group.shippingType]?.thresholdCents ?? 0,
   );
+  if (threshold.qualified && Number(group.rateCents) > 0) {
+    return { state: 'regional-surcharge', progressPercent: threshold.progressPercent };
+  }
   return {
     state: threshold.qualified ? 'qualified' : 'remaining',
     progressPercent: threshold.progressPercent,
@@ -165,6 +236,8 @@ export function renderShippingGroups(root, groups, config, currencyFormatter) {
       if (message) message.textContent = message.dataset.alwaysFree || '';
     } else if (presentation.state === 'unavailable') {
       if (message) message.textContent = message.dataset.estimateUnavailable || '';
+    } else if (presentation.state === 'regional-surcharge') {
+      if (message) message.textContent = message.dataset.thresholdRegionalSurcharge || '';
     } else {
       if (message) {
         message.textContent = presentation.state === 'qualified'
@@ -183,9 +256,9 @@ export function renderShippingGroups(root, groups, config, currencyFormatter) {
   container.hidden = visibleGroups === 0;
 }
 
-function getCurrencyFormatter() {
+function getCurrencyFormatter(documentRef = globalThis.document) {
   const currency = globalThis.Shopify?.currency?.active || 'USD';
-  const locale = document.documentElement.lang || 'en-US';
+  const locale = documentRef?.documentElement?.lang || 'en-US';
   const formatter = new Intl.NumberFormat(locale, { style: 'currency', currency });
   return (cents) => formatter.format((Number(cents) || 0) / 100);
 }
@@ -215,6 +288,13 @@ function estimatorStrings(root) {
     resultHeading: dataset.resultHeading || 'Shipping estimate',
     unavailable: dataset.unavailable || 'Unavailable',
     regionTemplate: dataset.regionTemplate || 'Delivery region: [region]',
+    regionLabels: {
+      contiguous: dataset.regionContiguous || '',
+      alaska: dataset.regionAlaska || '',
+      hawaii: dataset.regionHawaii || '',
+      military: dataset.regionMilitary || '',
+      unsupported: dataset.regionUnsupported || '',
+    },
     groupLabels: {
       ground: dataset.shippingGroupGround || 'Ground shipping',
       cold: dataset.shippingGroupCold || 'Refrigerated shipping',
@@ -236,7 +316,7 @@ function setResultContent(root, { heading, region = '', rows = [], total = '', w
   const totalElement = result.querySelector('[data-shipping-estimate-total]');
   const warningsElement = result.querySelector('[data-shipping-estimate-warnings]');
   const disclaimerElement = result.querySelector('[data-shipping-estimate-disclaimer]');
-  const documentRef = root.ownerDocument || document;
+  const documentRef = root.ownerDocument || globalThis.document;
 
   if (headingElement) headingElement.textContent = heading;
   if (regionElement) regionElement.textContent = region;
@@ -276,54 +356,60 @@ function showUnavailable(root) {
   });
 }
 
-function restoreStoredZip(input) {
+function restoreStoredZip(input, storage) {
   try {
-    const zip = globalThis.localStorage?.getItem('shopify-demo-shipping-zip');
+    const zip = storage?.getItem('shopify-demo-shipping-zip');
     if (normalizeZip(zip)) input.value = zip;
-    return true;
-  } catch {
-    return false;
-  }
+  } catch {}
 }
 
-function persistZip(zip) {
+function persistZip(zip, storage) {
   try {
-    globalThis.localStorage?.setItem('shopify-demo-shipping-zip', zip);
-    return true;
+    storage?.setItem('shopify-demo-shipping-zip', zip);
+  } catch {}
+}
+
+function getStorage(options) {
+  if (Object.prototype.hasOwnProperty.call(options, 'storage')) return options.storage;
+  try {
+    return globalThis.localStorage;
   } catch {
-    return false;
+    return null;
   }
 }
 
-async function initializeShippingEstimator() {
-  const dataElement = document.querySelector('[data-shipping-estimator-data]');
-  const root = document.querySelector('.cart');
-  const form = document.querySelector('[data-shipping-estimator-form]');
+export async function initializeShippingEstimator(root, options = {}) {
+  if (!root?.matches?.('.cart')) return;
+  const dataElement = root.querySelector('[data-shipping-estimator-data]');
+  const form = root.querySelector('[data-shipping-estimator-form]');
   const input = form?.querySelector('[data-shipping-zip]');
   const submit = form?.querySelector('[data-shipping-estimate-submit]');
   if (!dataElement || !root || !form || !input || !submit) return;
+  if (root.dataset.shippingEstimatorInitialized === 'true') return;
+  root.dataset.shippingEstimatorInitialized = 'true';
 
   let data;
   try {
     data = JSON.parse(dataElement.textContent);
+    if (!isValidEstimatorData(data)) throw new Error('Shipping estimator data is invalid');
   } catch {
     showUnavailable(form);
     return;
   }
 
-  const formatCurrency = getCurrencyFormatter();
-  renderShippingGroups(root, Object.values(groupCartItems(data.items || [])), data.config || {}, formatCurrency);
-  if (!restoreStoredZip(input)) {
-    showUnavailable(form);
-    return;
-  }
+  const formatCurrency = getCurrencyFormatter(root.ownerDocument);
+  renderShippingGroups(root, Object.values(groupCartItems(data.items)), data.config, formatCurrency);
+  const storage = getStorage(options);
+  restoreStoredZip(input, storage);
 
   let regionRules;
   try {
-    const response = await fetch(data.rulesUrl);
+    const fetchFn = options.fetchFn || globalThis.fetch;
+    if (typeof fetchFn !== 'function') throw new Error('Shipping rules fetch is unavailable');
+    const response = await fetchFn(data.rulesUrl);
     if (!response.ok) throw new Error('Shipping rules request failed');
     const rules = await response.json();
-    if (!Array.isArray(rules?.regions)) throw new Error('Shipping rules are invalid');
+    if (!isValidShippingRules(rules)) throw new Error('Shipping rules are invalid');
     regionRules = rules.regions;
   } catch {
     showUnavailable(form);
@@ -339,8 +425,8 @@ async function initializeShippingEstimator() {
       return;
     }
 
-    const estimate = estimateShipping(data.items || [], zip, data.config || {}, regionRules);
-    renderShippingGroups(root, estimate.groups, data.config || {}, formatCurrency);
+    const estimate = estimateShipping(data.items, zip, data.config, regionRules);
+    renderShippingGroups(root, estimate.groups, data.config, formatCurrency);
     const rows = formatEstimateRows(estimate).map((row) => ({
       shippingType: strings.groupLabels[row.shippingType] || strings.groupLabels.unknown,
       rate: row.available ? formatCurrency(row.rateCents) : strings.unavailable,
@@ -348,16 +434,16 @@ async function initializeShippingEstimator() {
     const warnings = estimate.warnings.map((warning) => warningMessage(warning, strings));
     const resultHeading = setResultContent(form, {
       heading: strings.resultHeading,
-      region: strings.regionTemplate.replace('[region]', estimate.region.label),
+      region: strings.regionTemplate.replace(
+        '[region]',
+        strings.regionLabels[estimate.region.code] || strings.regionLabels.unsupported,
+      ),
       rows,
       total: estimate.totalCents === null ? strings.unavailable : formatCurrency(estimate.totalCents),
       warnings,
       disclaimer: strings.checkoutAuthority,
     });
-    if (!persistZip(zip)) {
-      showUnavailable(form);
-      return;
-    }
+    persistZip(zip, storage);
     resultHeading?.focus();
   };
 
@@ -368,6 +454,28 @@ async function initializeShippingEstimator() {
       submitEstimate();
     }
   });
+}
+
+function cartSections(scope) {
+  if (scope?.matches?.('.cart')) return [scope];
+  return Array.from(scope?.querySelectorAll?.('.cart') || []);
+}
+
+export function initializeShippingEstimators(scope, options = {}) {
+  return Promise.all(cartSections(scope).map((root) => initializeShippingEstimator(root, options)));
+}
+
+const startedDocuments = new WeakSet();
+
+export async function startShippingEstimators(documentRef, options = {}) {
+  if (!documentRef) return;
+  if (!startedDocuments.has(documentRef)) {
+    startedDocuments.add(documentRef);
+    documentRef.addEventListener('shopify:section:load', (event) => (
+      initializeShippingEstimators(event.target, options)
+    ));
+  }
+  await initializeShippingEstimators(documentRef, options);
 }
 
 // Keep this module import-safe in Node while progressively enhancing cart pages in browsers.
@@ -381,5 +489,5 @@ if (typeof document !== 'undefined') {
     formatEstimateRows,
     renderShippingGroups,
   };
-  initializeShippingEstimator();
+  startShippingEstimators(document);
 }
