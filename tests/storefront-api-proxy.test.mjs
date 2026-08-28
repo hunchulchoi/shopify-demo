@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import { spawn } from 'node:child_process';
 
-import { createApp } from '../storefront-api/server.mjs';
+import { createApp, startServer } from '../storefront-api/server.mjs';
 import { createStorefrontSession } from '../storefront-api/session.mjs';
 
 const PASSWORD = 'password-fixture-do-not-leak';
@@ -23,6 +24,46 @@ function close(server) {
     server.close((error) => error ? reject(error) : resolve());
     server.closeIdleConnections?.();
   });
+}
+
+function rawRequest(base, path, options = {}) {
+  const url = new URL(base);
+  return new Promise((resolve, reject) => {
+    const request = http.request({
+      hostname: url.hostname,
+      port: url.port,
+      path,
+      method: options.method || 'GET',
+      headers: options.headers,
+    }, async (response) => {
+      const body = await requestBody(response);
+      resolve({ status: response.statusCode, body, headers: response.headers });
+    });
+    request.once('error', reject);
+    request.end(options.body);
+  });
+}
+
+async function availablePort() {
+  const server = http.createServer();
+  await listen(server);
+  const { port } = server.address();
+  await close(server);
+  return port;
+}
+
+async function waitForHealthy(url, child) {
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    if (child.exitCode !== null) throw new Error(`server exited early with ${child.exitCode}`);
+    try {
+      const response = await fetch(url);
+      if (response.status === 200) return;
+    } catch {
+      // The child may not have bound the port yet.
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  throw new Error('server did not become healthy');
 }
 
 async function requestBody(request) {
@@ -238,6 +279,21 @@ test('rejects unknown routes, oversized bodies, encoded paths, and unsupported m
   assert.equal(harness.state.addAttempts, 0);
 });
 
+test('rejects raw backslash and dot-segment paths before URL normalization', async (t) => {
+  const harness = await createHarness();
+  t.after(harness.close);
+
+  for (const path of ['/cart\\add.js', '/foo/../cart/add.js', '/foo/%2e%2e/cart/add.js']) {
+    const response = await rawRequest(harness.proxy, path, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{"quantity":1}',
+    });
+    assert.equal(response.status, 404, path);
+  }
+  assert.equal(harness.state.addAttempts, 0);
+});
+
 test('accepts Shopify JSON/form bodies and rejects unsupported content types', async (t) => {
   const harness = await createHarness();
   t.after(harness.close);
@@ -280,6 +336,42 @@ test('refreshes authentication once after explicit GET and POST authentication r
   assert.equal(add.status, 200);
   assert.equal(harness.state.authCalls, 3);
   assert.equal(harness.state.addAttempts, 1);
+});
+
+test('finishes authentication-response body cleanup before refreshing', async (t) => {
+  const events = [];
+  let calls = 0;
+  const session = {
+    authenticate: async () => {},
+    getCookie: async () => 'storefront_digest=old',
+    refresh: async () => {
+      events.push('refresh');
+      return 'storefront_digest=new';
+    },
+  };
+  const fetchImpl = async () => {
+    calls += 1;
+    if (calls === 1) {
+      return new Response(new ReadableStream({
+        cancel() {
+          events.push('cancel-start');
+          return new Promise((resolve) => setTimeout(() => {
+            events.push('cancel-end');
+            resolve();
+          }, 10));
+        },
+      }), { status: 401 });
+    }
+    return new Response('{"ok":true}', { headers: { 'content-type': 'application/json' } });
+  };
+  const server = createApp({ origin: 'https://origin.example', session, fetchImpl });
+  const proxy = await listen(server);
+  t.after(() => close(server));
+
+  const response = await fetch(`${proxy}/products/ambient-pantry-box.js`);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { ok: true });
+  assert.deepEqual(events, ['cancel-start', 'cancel-end', 'refresh']);
 });
 
 test('does not retry an ambiguous cart mutation network failure or expose error details', async (t) => {
@@ -345,4 +437,43 @@ test('returns generic errors when authentication itself fails', async (t) => {
   assert.equal(response.status, 502);
   assert.deepEqual(JSON.parse(body), { error: 'Upstream request failed' });
   assert.doesNotMatch(body, new RegExp(PASSWORD));
+});
+
+test('startServer rejects missing credentials and invalid ports before binding', async () => {
+  await assert.rejects(() => startServer({}), /Required storefront environment/);
+  await assert.rejects(() => startServer({
+    SHOPIFY_STOREFRONT_ORIGIN: 'https://origin.example',
+    SHOPIFY_FLAG_STORE_PASSWORD: PASSWORD,
+    STOREFRONT_API_PORT: 'not-a-port',
+  }), /Invalid storefront API port/);
+});
+
+test('the server entrypoint authenticates, becomes healthy, and exits cleanly on SIGTERM', async (t) => {
+  const harness = await createHarness();
+  t.after(harness.close);
+  const port = await availablePort();
+  const child = spawn(process.execPath, ['storefront-api/server.mjs'], {
+    cwd: new URL('..', import.meta.url),
+    env: {
+      ...process.env,
+      SHOPIFY_STOREFRONT_ORIGIN: harness.origin,
+      SHOPIFY_FLAG_STORE_PASSWORD: PASSWORD,
+      STOREFRONT_API_HOST: '127.0.0.1',
+      STOREFRONT_API_PORT: String(port),
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  const output = [];
+  child.stdout.on('data', (chunk) => output.push(chunk));
+  child.stderr.on('data', (chunk) => output.push(chunk));
+  t.after(() => {
+    if (child.exitCode === null) child.kill('SIGKILL');
+  });
+
+  await waitForHealthy(`http://127.0.0.1:${port}/healthz`, child);
+  child.kill('SIGTERM');
+  const [code, signal] = await new Promise((resolve) => child.once('exit', (...args) => resolve(args)));
+  assert.equal(code, 0);
+  assert.equal(signal, null);
+  assert.doesNotMatch(Buffer.concat(output).toString(), new RegExp(PASSWORD));
 });

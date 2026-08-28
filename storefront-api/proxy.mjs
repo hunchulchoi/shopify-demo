@@ -48,7 +48,10 @@ function requestHeaders(request) {
 
 function parseRequestUrl(rawUrl) {
   if (typeof rawUrl !== 'string' || !rawUrl.startsWith('/') || rawUrl.startsWith('//')) return null;
+  const queryStart = rawUrl.indexOf('?');
+  const rawPathname = queryStart === -1 ? rawUrl : rawUrl.slice(0, queryStart);
   const parsed = new URL(rawUrl, 'http://proxy.invalid');
+  if (parsed.pathname !== rawPathname) return null;
   const decodedPath = decodeURIComponent(parsed.pathname);
   if (decodedPath !== parsed.pathname) return null;
   return { pathname: decodedPath, search: parsed.search };
@@ -189,7 +192,7 @@ export function createProxyHandler({
     try {
       let upstream = await sendUpstream(await session.getCookie());
       if (isAuthenticationResponse(upstream, upstreamOrigin)) {
-        upstream.body?.cancel();
+        await upstream.body?.cancel();
         upstream = await sendUpstream(await session.refresh());
       }
       await forwardResponse(upstream, response);
