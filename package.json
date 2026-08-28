@@ -1,13 +1,19 @@
 {
   "name": "shopify-demo",
   "private": true,
+  "type": "module",
   "scripts": {
     "theme:dev": "shopify theme dev --store us-food-shipping-dev.myshopify.com --path theme --theme-editor-sync",
     "theme:check": "shopify theme check --path theme",
     "theme:push:unpublished": "shopify theme push --store us-food-shipping-dev.myshopify.com --path theme --unpublished",
-    "test": "node --test tests/*.test.mjs"
+    "test": "node --test tests/*.test.mjs",
+    "test:jest": "node --experimental-vm-modules node_modules/jest/bin/jest.js --config jest.config.mjs --runInBand",
+    "test:page": "node tests/test-page-server.mjs"
   },
   "dependencies": {
     "@shopify/cli": "^4.7.0"
+  },
+  "devDependencies": {
+    "jest": "^30.4.2"
   }
 }

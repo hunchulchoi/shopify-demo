@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Shipping Estimator Test Page</title>
+  <style>
+    :root { color-scheme: light; font-family: Inter, system-ui, sans-serif; color: #162019; background: #f2f5f0; }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 40px 20px; }
+    main { width: min(960px, 100%); margin: auto; }
+    header { margin-bottom: 28px; }
+    h1 { margin: 0 0 8px; font-size: clamp(2rem, 5vw, 3.25rem); letter-spacing: -.045em; }
+    header p { color: #667069; }
+    .panel { background: #fff; border: 1px solid #dce3dc; border-radius: 20px; padding: 24px; box-shadow: 0 16px 50px #24372b12; }
+    #presets { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 24px; }
+    button { border: 1px solid #b7c4b9; border-radius: 999px; background: #f8faf7; padding: 9px 14px; cursor: pointer; font-weight: 650; }
+    button:hover { background: #dff1e3; border-color: #558162; }
+    form { display: grid; grid-template-columns: repeat(3, 1fr) auto; gap: 12px; align-items: end; padding: 20px; border-radius: 14px; background: #f4f7f3; }
+    label { display: grid; gap: 7px; color: #4e5a51; font-size: .82rem; font-weight: 700; }
+    input, select { width: 100%; border: 1px solid #bac5bb; border-radius: 10px; background: #fff; padding: 11px; font: inherit; }
+    form button { border-radius: 10px; background: #173e25; color: white; padding: 12px 18px; }
+    #rules { margin: 18px 0 0; color: #69736c; font-size: .82rem; }
+    #results { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 20px; }
+    .summary, .warning-list { grid-column: 1 / -1; border-radius: 12px; padding: 14px 16px; font-weight: 700; }
+    .summary.ok { background: #dcf5e3; color: #175f2e; }
+    .summary.warning, .warning-list { background: #fff0d7; color: #835311; }
+    .result-card { border: 1px solid #dce3dc; border-radius: 14px; padding: 18px; }
+    .result-card h3 { margin: 0; text-transform: capitalize; }
+    .rate { font-size: 1.6rem; font-weight: 800; margin: 10px 0 4px; }
+    .threshold { min-height: 2em; color: #69736c; font-size: .84rem; }
+    .track { height: 7px; overflow: hidden; border-radius: 99px; background: #e2e8e2; }
+    .track span { display: block; height: 100%; border-radius: inherit; background: #2d8c4c; }
+    @media (max-width: 720px) { form, #results { grid-template-columns: 1fr; } .summary, .warning-list { grid-column: 1; } }
+  </style>
+</head>
+<body>
+  <main>
+    <header><h1>Shipping estimator lab</h1><p>Local-only harness. Estimates do not replace Shopify checkout rates.</p></header>
+    <section class="panel">
+      <div id="presets" aria-label="Test presets"></div>
+      <form id="estimator-form">
+        <label>ZIP code<input id="zip" value="10001" inputmode="numeric" maxlength="5"></label>
+        <label>Shipping type<select id="shipping-type"><option value="ground">Ground</option><option value="cold">Cold</option><option value="frozen">Frozen</option><option value="free">Free</option><option value="restricted">Restricted</option></select></label>
+        <label>Subtotal (USD)<input id="amount" type="number" value="50" min="0" step="0.01"></label>
+        <button type="submit">Estimate</button>
+      </form>
+      <p id="rules"></p>
+      <section id="results" aria-live="polite"></section>
+    </section>
+  </main>
+  <script type="module" src="/tests/shipping-estimator-page.mjs"></script>
+</body>
+</html>
