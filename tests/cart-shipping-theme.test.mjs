@@ -61,3 +61,24 @@ test('cart estimator has accessible ZIP and result hooks', async () => {
   assert.match(cart, /aria-live="polite"/);
   assert.match(cart, /data-shipping-estimate-result/);
 });
+
+test('cart preserves native cart actions while estimates remain checkout-authoritative', async () => {
+  const cart = await read('theme/sections/cart.liquid');
+  const locale = JSON.parse(await read('theme/locales/en.default.json'));
+
+  assert.match(cart, /<form class="cart__form" action="\{\{ routes\.cart_url \}\}" method="post">/);
+  assert.match(cart, /name="updates\[\]"/);
+  assert.match(cart, /href="\{\{ item\.url_to_remove \}\}"/);
+  assert.match(cart, /<button class="cart__checkout" type="submit" name="checkout">/);
+  assert.match(cart, /data-checkout-authority="\{\{ 'cart\.shipping_estimator\.checkout_authority' \| t \| escape \}\}"/);
+  assert.match(locale.cart.shipping_estimator.checkout_authority, /Final shipping options and charges are confirmed at checkout\./);
+  assert.doesNotMatch(cart, /name="(?:attributes|properties|checkout\[[^\]]+\])[^\"]*shipping/i);
+});
+
+test('cart estimator stacks its ZIP controls on narrow screens', async () => {
+  const cart = await read('theme/sections/cart.liquid');
+  assert.match(
+    cart,
+    /@media \(max-width: 599px\) \{[\s\S]*?\.cart__shipping-estimator-input-row \{\s*flex-direction: column;/,
+  );
+});

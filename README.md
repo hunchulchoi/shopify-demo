@@ -44,8 +44,44 @@ publish the live `Horizon` theme.
 ## Validate
 
 ```bash
+npm test
 npm run theme:check
+docker compose up -d --build
 ```
+
+## Cart shipping estimator
+
+The Cart section provides a ZIP-based shipping **estimate** for the development
+theme. Shopify Checkout remains the authority for available shipping methods
+and final charges; this theme does not calculate, submit, or synchronize
+Checkout rates.
+
+Configure the estimator in **Online Store > Themes > Customize > Cart** by
+selecting the Cart section. Rates, thresholds, and the regional surcharge are
+stored as integer cents. The default example configuration is:
+
+| Group | Rate | Free-shipping threshold |
+| --- | ---: | ---: |
+| Ground | $12.99 | $100.00 |
+| Refrigerated | $24.99 | $150.00 |
+| Frozen | $34.99 | $200.00 |
+| Free | $0.00 | Always free |
+| Restricted | No estimate | Not applicable |
+
+Ground adds a $20.00 example surcharge for Alaska and Hawaii. Refrigerated,
+frozen, restricted, unknown, military, and unsupported-destination cases fail
+closed: the estimate total is unavailable rather than guessed. These values
+are examples, not delivery promises.
+
+Shipping behavior comes only from product metafields:
+
+- `custom.temperature_type`: `ambient`, `refrigerated`, or `frozen`
+- `custom.shipping_type`: `ground`, `cold`, `frozen`, `free`, or `restricted`
+
+Blank or unknown shipping types are unavailable. The estimator is progressive
+enhancement only: cart Update, Remove, and Checkout continue to use Shopify's
+standard controls without JavaScript, and estimates are never written to cart
+attributes, line-item properties, or Checkout fields.
 
 ## Codex
 
