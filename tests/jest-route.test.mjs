@@ -27,3 +27,13 @@ test('test page keeps module requests under the /jest route', async () => {
   assert.match(html, /<base href="\/jest\/">/);
   assert.match(html, /src="tests\/shipping-estimator-page\.mjs"/);
 });
+
+test('ZIP field offers representative regional examples', async () => {
+  const html = await readFile(new URL('./shipping-estimator.html', import.meta.url), 'utf8');
+
+  assert.match(html, /<input id="zip"[^>]*list="zip-examples"/);
+  assert.match(html, /<datalist id="zip-examples">/);
+  for (const zip of ['10001', '99501', '96815', '96205', '00601']) {
+    assert.match(html, new RegExp(`<option value="${zip}"`));
+  }
+});

@@ -41,7 +41,14 @@
     <section class="panel">
       <div id="presets" aria-label="Test presets"></div>
       <form id="estimator-form">
-        <label>ZIP code<input id="zip" value="10001" inputmode="numeric" maxlength="5"></label>
+        <label>ZIP code<input id="zip" value="10001" inputmode="numeric" maxlength="5" list="zip-examples"></label>
+        <datalist id="zip-examples">
+          <option value="10001" label="New York · Contiguous US"></option>
+          <option value="99501" label="Anchorage · Alaska surcharge"></option>
+          <option value="96815" label="Honolulu · Hawaii surcharge"></option>
+          <option value="96205" label="Military address · Unavailable"></option>
+          <option value="00601" label="Puerto Rico · Unsupported region"></option>
+        </datalist>
         <label>Shipping type<select id="shipping-type"><option value="ground">Ground</option><option value="cold">Cold</option><option value="frozen">Frozen</option><option value="free">Free</option><option value="restricted">Restricted</option></select></label>
         <label>Subtotal (USD)<input id="amount" type="number" value="50" min="0" step="0.01"></label>
         <button type="submit">Estimate</button>
