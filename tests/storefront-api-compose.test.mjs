@@ -10,7 +10,16 @@ test('routes exact Ajax paths to an isolated service', async () => {
   assert.match(storefrontApi, /dockerfile: Dockerfile\.storefront-api/);
   assert.match(storefrontApi, /SHOPIFY_FLAG_STORE_PASSWORD: \$\{SHOPIFY_FLAG_STORE_PASSWORD:\?/);
   assert.match(storefrontApi, /PathRegexp\(`\^\/products\/\[a-z0-9]\[a-z0-9-]\*\\\.js\$`\)/);
-  assert.match(storefrontApi, /Path\(`\/search\/suggest\.json`,`\/cart\.js`,`\/cart\/add\.js`,`\/cart\/change\.js`,`\/cart\/update\.js`,`\/cart\/clear\.js`\)/);
+  for (const path of [
+    '/search/suggest.json',
+    '/cart.js',
+    '/cart/add.js',
+    '/cart/change.js',
+    '/cart/update.js',
+    '/cart/clear.js',
+  ]) {
+    assert.match(storefrontApi, new RegExp(`Path\\(\\\`${path.replace('.', '\\.')}\\\`\\)`));
+  }
   assert.match(storefrontApi, /healthcheck:\n\s+test: \["CMD", "node", "-e", .*\/healthz/);
   assert.match(storefrontApi, /networks:\n\s+- traefik/);
   assert.match(storefrontApi, /traefik\.docker\.network: "traefik_default"/);

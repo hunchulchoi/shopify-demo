@@ -28,6 +28,16 @@ test('authenticates with a password form and retains only the upstream password-
   assert.equal(calls[0].init.body.toString(), 'password=pw');
 });
 
+test('accepts Shopify essential cookie as the current password session', async () => {
+  const fetchImpl = async () => new Response('', {
+    status: 302,
+    headers: { 'set-cookie': '_shopify_essential=current-session; Path=/; HttpOnly' },
+  });
+  const session = createStorefrontSession({ origin: 'https://shop.test', password: 'pw', fetchImpl });
+
+  assert.equal(await session.getCookie(), '_shopify_essential=current-session');
+});
+
 test('coalesces concurrent authentication and rejects an absent password-session cookie', async () => {
   let calls = 0;
   const fetchImpl = async () => {

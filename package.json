@@ -9,6 +9,7 @@
     "test": "node --test tests/*.test.mjs",
     "test:jest": "node --experimental-vm-modules node_modules/jest/bin/jest.js --config jest.config.mjs --runInBand",
     "test:proxy": "node --test tests/storefront-api-*.test.mjs",
+    "test:proxy:smoke": "bash tests/storefront-api-smoke.sh",
     "test:page": "node tests/test-page-server.mjs"
   },
   "dependencies": {

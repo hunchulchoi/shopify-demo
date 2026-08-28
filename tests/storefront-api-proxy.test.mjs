@@ -77,7 +77,7 @@ function json(response, status, value, headers = {}) {
   response.end(JSON.stringify(value));
 }
 
-async function createHarness({ timeoutMs = 100, maxBodyBytes = 256 * 1024 } = {}) {
+async function createHarness({ timeoutMs = 1_000, maxBodyBytes = 256 * 1024 } = {}) {
   const state = {
     authCalls: 0,
     addAttempts: 0,

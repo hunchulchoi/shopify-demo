@@ -1,4 +1,4 @@
-const AUTHENTICATION_COOKIE = 'storefront_digest';
+const AUTHENTICATION_COOKIE_NAMES = new Set(['storefront_digest', '_shopify_essential']);
 const EXCLUDED_COOKIE_NAMES = new Set(['cart', 'cart_currency', 'localization']);
 
 function authenticationCookies(headers) {
@@ -7,7 +7,7 @@ function authenticationCookies(headers) {
     .map((value) => value.split(';', 1)[0])
     .filter((value) => {
       const name = value.split('=', 1)[0];
-      return name === AUTHENTICATION_COOKIE && !EXCLUDED_COOKIE_NAMES.has(name);
+      return AUTHENTICATION_COOKIE_NAMES.has(name) && !EXCLUDED_COOKIE_NAMES.has(name);
     });
 }
 
