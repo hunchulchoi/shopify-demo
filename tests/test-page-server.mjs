@@ -13,6 +13,7 @@ const routes = new Map([
 
 const types = { '.html': 'text/html; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.js': 'text/javascript; charset=utf-8' };
 const baseUrl = new URL('./', import.meta.url);
+const host = process.env.TEST_PAGE_HOST || '127.0.0.1';
 
 createServer((request, response) => {
   const pathname = new URL(request.url, 'http://127.0.0.1').pathname;
@@ -26,6 +27,6 @@ createServer((request, response) => {
   const extension = fileURLToPath(fileUrl).match(/\.[^.]+$/)?.[0] || '';
   response.writeHead(200, { 'content-type': types[extension] || 'application/octet-stream', 'x-content-type-options': 'nosniff' });
   createReadStream(fileUrl).pipe(response);
-}).listen(4173, '127.0.0.1', () => {
-  process.stdout.write('Shipping estimator test page: http://127.0.0.1:4173\n');
+}).listen(4173, host, () => {
+  process.stdout.write(`Shipping estimator test page: http://${host}:4173\n`);
 });

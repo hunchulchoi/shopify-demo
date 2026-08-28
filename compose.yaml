@@ -25,6 +25,29 @@ services:
     volumes:
       - ./theme:/app/theme
 
+  jest-page:
+    build:
+      context: .
+      dockerfile: Dockerfile.jest
+    environment:
+      TEST_PAGE_HOST: 0.0.0.0
+    expose:
+      - "4173"
+    init: true
+    networks:
+      - traefik
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: "traefik_default"
+      traefik.http.routers.shopify-demo-jest.rule: "Host(`shopify-demo.devfor.link`) && PathPrefix(`/jest`)"
+      traefik.http.routers.shopify-demo-jest.entrypoints: "web,websecure"
+      traefik.http.routers.shopify-demo-jest.tls: "true"
+      traefik.http.routers.shopify-demo-jest.priority: "100"
+      traefik.http.routers.shopify-demo-jest.middlewares: "shopify-demo-jest-strip"
+      traefik.http.middlewares.shopify-demo-jest-strip.replacepathregex.regex: "^/jest/?(.*)"
+      traefik.http.middlewares.shopify-demo-jest-strip.replacepathregex.replacement: "/$${1}"
+      traefik.http.services.shopify-demo-jest.loadbalancer.server.port: "4173"
+
 networks:
   traefik:
     external: true
