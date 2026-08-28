@@ -1,4 +1,34 @@
 services:
+  storefront-api:
+    build:
+      context: .
+      dockerfile: Dockerfile.storefront-api
+    environment:
+      SHOPIFY_STOREFRONT_ORIGIN: https://us-food-shipping-dev.myshopify.com
+      SHOPIFY_FLAG_STORE_PASSWORD: ${SHOPIFY_FLAG_STORE_PASSWORD:?Set SHOPIFY_FLAG_STORE_PASSWORD to a Shopify storefront password}
+      STOREFRONT_API_HOST: 0.0.0.0
+      STOREFRONT_API_PORT: "4180"
+    expose:
+      - "4180"
+    init: true
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4180/healthz').then((response) => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+    networks:
+      - traefik
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: "traefik_default"
+      traefik.http.routers.shopify-demo-storefront-api.rule: >-
+        Host(`shopify-demo.devfor.link`) && (PathRegexp(`/products/[a-z0-9-]+\.js`) || Path(`/search/suggest.json`,`/cart.js`,`/cart/add.js`,`/cart/change.js`,`/cart/update.js`,`/cart/clear.js`))
+      traefik.http.routers.shopify-demo-storefront-api.entrypoints: "web,websecure"
+      traefik.http.routers.shopify-demo-storefront-api.tls: "true"
+      traefik.http.routers.shopify-demo-storefront-api.priority: "200"
+      traefik.http.services.shopify-demo-storefront-api.loadbalancer.server.port: "4180"
+
   theme:
     build:
       context: .
