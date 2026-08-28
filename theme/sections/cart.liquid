@@ -114,6 +114,65 @@
             <strong>{{ cart.total_price | money }}</strong>
           </div>
 
+          <section
+            class="cart__shipping-estimator"
+            aria-labelledby="ShippingEstimator-{{ section.id }}"
+            data-shipping-estimator-form
+            data-invalid-zip="{{ 'cart.shipping_estimator.invalid_zip' | t | escape }}"
+            data-unsupported-region="{{ 'cart.shipping_estimator.unsupported_region' | t | escape }}"
+            data-military-unavailable="{{ 'cart.shipping_estimator.military_unavailable' | t | escape }}"
+            data-cold-frozen-regional-restriction="{{ 'cart.shipping_estimator.cold_frozen_regional_restriction' | t | escape }}"
+            data-restricted-item-warning="{{ 'cart.shipping_estimator.restricted_item_warning' | t | escape }}"
+            data-unknown-type-warning="{{ 'cart.shipping_estimator.unknown_type_warning' | t | escape }}"
+            data-rules-load-failure="{{ 'cart.shipping_estimator.rules_load_failure' | t | escape }}"
+            data-checkout-authority="{{ 'cart.shipping_estimator.checkout_authority' | t | escape }}"
+            data-result-heading="{{ 'cart.shipping_estimator.result_heading' | t | escape }}"
+            data-unavailable="{{ 'cart.shipping_estimator.unavailable' | t | escape }}"
+            data-region-template="{{ 'cart.shipping_estimator.region' | t: region: '[region]' | escape }}"
+            data-shipping-group-ground="{{ 'cart.shipping_estimator.groups.ground' | t | escape }}"
+            data-shipping-group-cold="{{ 'cart.shipping_estimator.groups.cold' | t | escape }}"
+            data-shipping-group-frozen="{{ 'cart.shipping_estimator.groups.frozen' | t | escape }}"
+            data-shipping-group-free="{{ 'cart.shipping_estimator.groups.free' | t | escape }}"
+            data-shipping-group-restricted="{{ 'cart.shipping_estimator.groups.restricted' | t | escape }}"
+            data-shipping-group-unknown="{{ 'cart.shipping_estimator.groups.unknown' | t | escape }}"
+          >
+            <h3 id="ShippingEstimator-{{ section.id }}">{{ 'cart.shipping_estimator.heading' | t }}</h3>
+            <p class="cart__shipping-estimator-explanation">{{ 'cart.shipping_estimator.explanation' | t }}</p>
+            <div class="cart__shipping-estimator-controls">
+              <label for="ShippingZip-{{ section.id }}">{{ 'cart.shipping_estimator.zip_label' | t }}</label>
+              <div class="cart__shipping-estimator-input-row">
+                <input
+                  id="ShippingZip-{{ section.id }}"
+                  type="text"
+                  inputmode="numeric"
+                  pattern="[0-9]{5}"
+                  maxlength="5"
+                  autocomplete="postal-code"
+                  placeholder="{{ 'cart.shipping_estimator.zip_placeholder' | t }}"
+                  data-shipping-zip
+                >
+                <button type="button" data-shipping-estimate-submit>{{ 'cart.shipping_estimator.estimate_button' | t }}</button>
+              </div>
+            </div>
+            <div
+              class="cart__shipping-estimate-result"
+              aria-live="polite"
+              aria-label="{{ 'cart.shipping_estimator.result_region_label' | t }}"
+              data-shipping-estimate-result
+              hidden
+            >
+              <h4 tabindex="-1" data-shipping-estimate-heading></h4>
+              <p data-shipping-estimate-region></p>
+              <ul class="cart__shipping-estimate-groups" data-shipping-estimate-groups></ul>
+              <p class="cart__shipping-estimate-total">
+                <span>{{ 'cart.shipping_estimator.estimated_total' | t }}</span>
+                <output data-shipping-estimate-total></output>
+              </p>
+              <ul class="cart__shipping-estimate-warnings" data-shipping-estimate-warnings></ul>
+              <p class="cart__shipping-estimate-disclaimer" data-shipping-estimate-disclaimer></p>
+            </div>
+          </section>
+
           <p class="cart__shipping-note">{{ 'cart.shipping_note' | t }}</p>
 
           <button class="cart__checkout" type="submit" name="checkout">
@@ -416,6 +475,108 @@
     line-height: 1.55;
   }
 
+  .cart__shipping-estimator {
+    display: grid;
+    gap: 0.85rem;
+    padding: 1rem;
+    border: 1px solid rgb(255 253 247 / 28%);
+    border-radius: 1rem;
+    background: rgb(0 0 0 / 12%);
+  }
+
+  .cart__shipping-estimator h3,
+  .cart__shipping-estimate-result h4 {
+    font-size: 1rem;
+  }
+
+  .cart__shipping-estimator-explanation,
+  .cart__shipping-estimate-disclaimer {
+    color: rgb(255 253 247 / 78%);
+    font-size: 0.82rem;
+    line-height: 1.5;
+  }
+
+  .cart__shipping-estimator-controls {
+    display: grid;
+    gap: 0.45rem;
+    font-size: 0.88rem;
+    font-weight: 700;
+  }
+
+  .cart__shipping-estimator-input-row {
+    display: flex;
+    gap: 0.5rem;
+  }
+
+  .cart__shipping-estimator-input-row input {
+    min-width: 0;
+    flex: 1 1 8rem;
+    min-height: 2.75rem;
+    padding: 0.6rem 0.75rem;
+    border: 1px solid transparent;
+    border-radius: 0.5rem;
+    background: #fff;
+    color: #173e2d;
+    font: inherit;
+  }
+
+  .cart__shipping-estimator-input-row input:focus-visible,
+  .cart__shipping-estimator-input-row button:focus-visible {
+    outline: 3px solid #f1c86f;
+    outline-offset: 2px;
+  }
+
+  .cart__shipping-estimator-input-row button {
+    min-height: 2.75rem;
+    padding: 0.6rem 0.85rem;
+    border: 1px solid #f1c86f;
+    border-radius: 0.5rem;
+    background: #f1c86f;
+    color: #173e2d;
+    font: inherit;
+    font-weight: 800;
+    cursor: pointer;
+  }
+
+  .cart__shipping-estimate-result {
+    display: grid;
+    gap: 0.7rem;
+    padding-top: 0.85rem;
+    border-top: 1px solid rgb(255 253 247 / 22%);
+  }
+
+  .cart__shipping-estimate-groups,
+  .cart__shipping-estimate-warnings {
+    display: grid;
+    gap: 0.45rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .cart__shipping-estimate-groups li,
+  .cart__shipping-estimate-total {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  .cart__shipping-estimate-total {
+    padding-top: 0.7rem;
+    border-top: 1px solid rgb(255 253 247 / 22%);
+    font-weight: 800;
+  }
+
+  .cart__shipping-estimate-warnings li {
+    padding: 0.65rem 0.75rem;
+    border-left: 3px solid #f1c86f;
+    border-radius: 0.35rem;
+    background: rgb(138 91 8 / 32%);
+    color: #fffdf7;
+    font-size: 0.82rem;
+    line-height: 1.45;
+  }
+
   .cart__checkout,
   .cart__continue {
     display: inline-flex;
@@ -531,6 +692,20 @@
 
     .cart__threshold-progress {
       width: 100%;
+    }
+
+    .cart__shipping-estimator-input-row {
+      flex-direction: column;
+    }
+
+    .cart__shipping-estimator-input-row button {
+      width: 100%;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .cart__threshold-progress {
+      transition: none;
     }
   }
 {% endstylesheet %}

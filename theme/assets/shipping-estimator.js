@@ -95,6 +95,14 @@ export function estimateShipping(items, zip, config, regionRules) {
   };
 }
 
+export function formatEstimateRows(result) {
+  return (result?.groups || []).map(({ shippingType, rateCents, available }) => ({
+    shippingType,
+    rateCents: Number(rateCents) || 0,
+    available: Boolean(available),
+  }));
+}
+
 function replaceTemplate(template, value) {
   return String(template || '').replace(/\[(?:subtotal|amount)\]/, value);
 }
@@ -152,32 +160,202 @@ export function renderShippingGroups(root, groups, config, currencyFormatter) {
   container.hidden = visibleGroups === 0;
 }
 
-function initializeShippingGroups() {
-  const dataElement = document.querySelector('[data-shipping-estimator-data]');
-  const root = document.querySelector('.cart');
-  if (!dataElement || !root) return;
+function getCurrencyFormatter() {
+  const currency = globalThis.Shopify?.currency?.active || 'USD';
+  const locale = document.documentElement.lang || 'en-US';
+  const formatter = new Intl.NumberFormat(locale, { style: 'currency', currency });
+  return (cents) => formatter.format((Number(cents) || 0) / 100);
+}
 
-  try {
-    const data = JSON.parse(dataElement.textContent);
-    const formatter = new Intl.NumberFormat(document.documentElement.lang || 'en-US', {
-      style: 'currency',
-      currency: window.Shopify?.currency?.active || 'USD',
+function warningMessage(warning, strings) {
+  if (warning === 'invalid-zip') return strings.invalidZip;
+  if (warning === 'unsupported-region') return strings.unsupportedRegion;
+  if (warning === 'military-unavailable') return strings.militaryUnavailable;
+  if (warning === 'cold-region-unavailable' || warning === 'frozen-region-unavailable') {
+    return strings.coldFrozenRegionalRestriction;
+  }
+  if (warning === 'restricted-unavailable') return strings.restrictedItemWarning;
+  return strings.unknownTypeWarning;
+}
+
+function estimatorStrings(root) {
+  const { dataset } = root;
+  return {
+    invalidZip: dataset.invalidZip || 'Enter a valid five-digit ZIP code.',
+    unsupportedRegion: dataset.unsupportedRegion || 'Shipping estimates are not available for this destination.',
+    militaryUnavailable: dataset.militaryUnavailable || 'Shipping estimates are not available for military addresses.',
+    coldFrozenRegionalRestriction: dataset.coldFrozenRegionalRestriction || 'Refrigerated and frozen items are unavailable for this destination.',
+    restrictedItemWarning: dataset.restrictedItemWarning || 'This cart contains an item with restricted shipping.',
+    unknownTypeWarning: dataset.unknownTypeWarning || 'A shipping estimate is unavailable for one or more items.',
+    rulesLoadFailure: dataset.rulesLoadFailure || 'Shipping estimates are temporarily unavailable. You can still continue to checkout.',
+    checkoutAuthority: dataset.checkoutAuthority || 'Final shipping options and charges are confirmed at checkout.',
+    resultHeading: dataset.resultHeading || 'Shipping estimate',
+    unavailable: dataset.unavailable || 'Unavailable',
+    regionTemplate: dataset.regionTemplate || 'Delivery region: [region]',
+    groupLabels: {
+      ground: dataset.shippingGroupGround || 'Ground shipping',
+      cold: dataset.shippingGroupCold || 'Refrigerated shipping',
+      frozen: dataset.shippingGroupFrozen || 'Frozen shipping',
+      free: dataset.shippingGroupFree || 'Free shipping',
+      restricted: dataset.shippingGroupRestricted || 'Restricted shipping',
+      unknown: dataset.shippingGroupUnknown || 'Shipping details',
+    },
+  };
+}
+
+function setResultContent(root, { heading, region = '', rows = [], total = '', warnings = [], disclaimer = '' }) {
+  const result = root.querySelector('[data-shipping-estimate-result]');
+  if (!result) return;
+
+  const headingElement = result.querySelector('[data-shipping-estimate-heading]');
+  const regionElement = result.querySelector('[data-shipping-estimate-region]');
+  const rowsElement = result.querySelector('[data-shipping-estimate-groups]');
+  const totalElement = result.querySelector('[data-shipping-estimate-total]');
+  const warningsElement = result.querySelector('[data-shipping-estimate-warnings]');
+  const disclaimerElement = result.querySelector('[data-shipping-estimate-disclaimer]');
+  const documentRef = root.ownerDocument || document;
+
+  if (headingElement) headingElement.textContent = heading;
+  if (regionElement) regionElement.textContent = region;
+  if (totalElement) totalElement.textContent = total;
+  if (disclaimerElement) disclaimerElement.textContent = disclaimer;
+  if (rowsElement) {
+    rowsElement.replaceChildren();
+    rows.forEach((row) => {
+      const item = documentRef.createElement('li');
+      const type = documentRef.createElement('span');
+      const rate = documentRef.createElement('span');
+      type.textContent = row.shippingType;
+      rate.textContent = row.rate;
+      item.append(type, rate);
+      rowsElement.append(item);
     });
-    renderShippingGroups(root, Object.values(groupCartItems(data.items || [])), data.config || {}, (cents) => formatter.format(cents / 100));
+  }
+  if (warningsElement) {
+    warningsElement.replaceChildren();
+    warnings.forEach((warning) => {
+      const item = documentRef.createElement('li');
+      item.textContent = warning;
+      warningsElement.append(item);
+    });
+  }
+
+  result.hidden = false;
+  return headingElement;
+}
+
+function showUnavailable(root) {
+  const strings = estimatorStrings(root);
+  setResultContent(root, {
+    heading: strings.rulesLoadFailure,
+    warnings: [strings.rulesLoadFailure],
+    disclaimer: strings.checkoutAuthority,
+  });
+}
+
+function restoreStoredZip(input) {
+  try {
+    const zip = globalThis.localStorage?.getItem('shopify-demo-shipping-zip');
+    if (normalizeZip(zip)) input.value = zip;
+    return true;
   } catch {
-    // The cart remains fully functional when estimator data is unavailable.
+    return false;
   }
 }
 
+function persistZip(zip) {
+  try {
+    globalThis.localStorage?.setItem('shopify-demo-shipping-zip', zip);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function initializeShippingEstimator() {
+  const dataElement = document.querySelector('[data-shipping-estimator-data]');
+  const root = document.querySelector('.cart');
+  const form = document.querySelector('[data-shipping-estimator-form]');
+  const input = form?.querySelector('[data-shipping-zip]');
+  const submit = form?.querySelector('[data-shipping-estimate-submit]');
+  if (!dataElement || !root || !form || !input || !submit) return;
+
+  let data;
+  try {
+    data = JSON.parse(dataElement.textContent);
+  } catch {
+    showUnavailable(form);
+    return;
+  }
+
+  const formatCurrency = getCurrencyFormatter();
+  renderShippingGroups(root, Object.values(groupCartItems(data.items || [])), data.config || {}, formatCurrency);
+  if (!restoreStoredZip(input)) {
+    showUnavailable(form);
+    return;
+  }
+
+  let regionRules;
+  try {
+    const response = await fetch(data.rulesUrl);
+    if (!response.ok) throw new Error('Shipping rules request failed');
+    const rules = await response.json();
+    if (!Array.isArray(rules?.regions)) throw new Error('Shipping rules are invalid');
+    regionRules = rules.regions;
+  } catch {
+    showUnavailable(form);
+    return;
+  }
+
+  const submitEstimate = () => {
+    const zip = normalizeZip(input.value);
+    const strings = estimatorStrings(form);
+    if (!zip) {
+      setResultContent(form, { heading: strings.invalidZip, warnings: [strings.invalidZip] });
+      input.focus();
+      return;
+    }
+
+    const estimate = estimateShipping(data.items || [], zip, data.config || {}, regionRules);
+    const rows = formatEstimateRows(estimate).map((row) => ({
+      shippingType: strings.groupLabels[row.shippingType] || strings.groupLabels.unknown,
+      rate: row.available ? formatCurrency(row.rateCents) : strings.unavailable,
+    }));
+    const warnings = estimate.warnings.map((warning) => warningMessage(warning, strings));
+    const resultHeading = setResultContent(form, {
+      heading: strings.resultHeading,
+      region: strings.regionTemplate.replace('[region]', estimate.region.label),
+      rows,
+      total: estimate.totalCents === null ? strings.unavailable : formatCurrency(estimate.totalCents),
+      warnings,
+      disclaimer: strings.checkoutAuthority,
+    });
+    if (!persistZip(zip)) {
+      showUnavailable(form);
+      return;
+    }
+    resultHeading?.focus();
+  };
+
+  submit.addEventListener('click', submitEstimate);
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      submitEstimate();
+    }
+  });
+}
+
 // Keep this module import-safe in Node while progressively enhancing cart pages in browsers.
-if (typeof window !== 'undefined') {
-  window.ShippingEstimator = {
+if (typeof document !== 'undefined') {
+  globalThis.ShippingEstimator = {
     normalizeZip,
     classifyZip,
     calculateThreshold,
     groupCartItems,
     estimateShipping,
+    formatEstimateRows,
     renderShippingGroups,
   };
-  initializeShippingGroups();
+  initializeShippingEstimator();
 }

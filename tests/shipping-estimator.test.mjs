@@ -7,6 +7,7 @@ import {
   calculateThreshold,
   groupCartItems,
   estimateShipping,
+  formatEstimateRows,
   renderShippingGroups,
 } from '../theme/assets/shipping-estimator.js';
 
@@ -106,6 +107,19 @@ test('adds Alaska surcharge to ground and rejects cold', () => {
   assert.equal(mixed.ok, false);
   assert.equal(mixed.totalCents, null);
   assert.deepEqual(mixed.warnings, ['cold-region-unavailable']);
+});
+
+test('formats mixed-cart rows without hiding available rates when total is unavailable', () => {
+  const result = estimateShipping(
+    [item('ground', 5000), item('cold', 8000, 'refrigerated')],
+    '99501', config, regions,
+  );
+
+  assert.equal(result.totalCents, null);
+  assert.deepEqual(formatEstimateRows(result), [
+    { shippingType: 'ground', rateCents: 3299, available: true },
+    { shippingType: 'cold', rateCents: 2499, available: false },
+  ]);
 });
 
 test('fails closed for military, restricted, and unknown groups', () => {

@@ -51,3 +51,13 @@ test('cart loads the shipping group module once with its estimator data', async 
   const cart = await read('theme/sections/cart.liquid');
   assert.match(cart, /<script src="\{\{ 'shipping-estimator\.js' \| asset_url \}\}" type="module"><\/script>/);
 });
+
+test('cart estimator has accessible ZIP and result hooks', async () => {
+  const cart = await read('theme/sections/cart.liquid');
+  assert.match(cart, /data-shipping-estimator-form/);
+  assert.match(cart, /data-shipping-zip/);
+  assert.match(cart, /inputmode="numeric"/);
+  assert.match(cart, /pattern="\[0-9\]\{5\}"/);
+  assert.match(cart, /aria-live="polite"/);
+  assert.match(cart, /data-shipping-estimate-result/);
+});
