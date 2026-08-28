@@ -95,7 +95,79 @@ export function estimateShipping(items, zip, config, regionRules) {
   };
 }
 
-// Keep this module import-safe in Node; browser initialization belongs to consumers.
+function replaceTemplate(template, value) {
+  return String(template || '').replace(/\[(?:subtotal|amount)\]/, value);
+}
+
+export function renderShippingGroups(root, groups, config, currencyFormatter) {
+  const container = root?.querySelector?.('[data-shipping-groups]');
+  if (!container) return;
+
+  const formatCurrency = currencyFormatter || ((cents) => `$${(Number(cents || 0) / 100).toFixed(2)}`);
+  const groupByType = new Map(groups.map((group) => [group.shippingType, group]));
+  let visibleGroups = 0;
+
+  container.querySelectorAll('[data-shipping-group]').forEach((card) => {
+    const group = groupByType.get(card.dataset.shippingGroup);
+    if (!group) {
+      card.hidden = true;
+      return;
+    }
+
+    const subtotal = card.querySelector('[data-group-subtotal]');
+    if (subtotal) {
+      subtotal.textContent = replaceTemplate(subtotal.dataset.groupSubtotalTemplate, formatCurrency(group.subtotalCents));
+    }
+
+    const message = card.querySelector('[data-threshold-message]');
+    const progress = card.querySelector('[data-threshold-progress]');
+    if (group.shippingType === 'free') {
+      if (message) message.textContent = message.dataset.alwaysFree || '';
+    } else if (group.shippingType === 'restricted') {
+      if (message) message.textContent = message.dataset.estimateUnavailable || '';
+    } else {
+      const threshold = calculateThreshold(group.subtotalCents, config[group.shippingType]?.thresholdCents ?? 0);
+      if (progress) progress.value = threshold.progressPercent;
+      if (message) {
+        message.textContent = threshold.qualified
+          ? message.dataset.thresholdMet || ''
+          : replaceTemplate(message.dataset.thresholdRemainingTemplate, formatCurrency(threshold.remainingCents));
+      }
+    }
+
+    card.hidden = false;
+    visibleGroups += 1;
+  });
+
+  container.hidden = visibleGroups === 0;
+}
+
+function initializeShippingGroups() {
+  const dataElement = document.querySelector('[data-shipping-estimator-data]');
+  const root = document.querySelector('.cart');
+  if (!dataElement || !root) return;
+
+  try {
+    const data = JSON.parse(dataElement.textContent);
+    const formatter = new Intl.NumberFormat(document.documentElement.lang || 'en-US', {
+      style: 'currency',
+      currency: window.Shopify?.currency?.active || 'USD',
+    });
+    renderShippingGroups(root, Object.values(groupCartItems(data.items || [])), data.config || {}, (cents) => formatter.format(cents / 100));
+  } catch {
+    // The cart remains fully functional when estimator data is unavailable.
+  }
+}
+
+// Keep this module import-safe in Node while progressively enhancing cart pages in browsers.
 if (typeof window !== 'undefined') {
-  window.ShippingEstimator = { normalizeZip, classifyZip, calculateThreshold, groupCartItems, estimateShipping };
+  window.ShippingEstimator = {
+    normalizeZip,
+    classifyZip,
+    calculateThreshold,
+    groupCartItems,
+    estimateShipping,
+    renderShippingGroups,
+  };
+  initializeShippingGroups();
 }

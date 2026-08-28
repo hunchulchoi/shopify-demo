@@ -38,3 +38,11 @@ test('cart passes merchant cent settings to the estimator unchanged', async () =
   assert.match(snippet, /"surchargeCents": \{\{ section\.settings\.regional_surcharge \| json \}\}/);
   assert.doesNotMatch(snippet, /times: 100/);
 });
+
+test('cart provides shipping group and threshold rendering hooks', async () => {
+  const cart = await read('theme/sections/cart.liquid');
+  for (const hook of [
+    'data-shipping-groups', 'data-shipping-group', 'data-group-subtotal',
+    'data-threshold-progress', 'data-threshold-message',
+  ]) assert.match(cart, new RegExp(hook));
+});

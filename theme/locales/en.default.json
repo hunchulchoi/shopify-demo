@@ -29,7 +29,23 @@
     "summary_eyebrow": "Almost there",
     "summary_title": "Order summary",
     "update": "Update",
-    "remove": "Remove"
+    "remove": "Remove",
+    "shipping_estimator": {
+      "title": "Shipping groups",
+      "groups": {
+        "ground": "Ground shipping",
+        "cold": "Refrigerated shipping",
+        "frozen": "Frozen shipping",
+        "free": "Free shipping",
+        "restricted": "Restricted shipping",
+        "unknown": "Shipping details"
+      },
+      "group_subtotal": "Group subtotal: {{ subtotal }}",
+      "threshold_remaining": "Add {{ amount }} for free shipping.",
+      "threshold_met": "This group qualifies for free shipping.",
+      "always_free": "This group always ships free.",
+      "estimate_unavailable": "A shipping estimate is unavailable for this group."
+    }
   },
   "customers": {
     "login": {

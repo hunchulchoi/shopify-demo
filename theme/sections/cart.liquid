@@ -64,6 +64,44 @@
           {% endfor %}
 
           <button class="cart__update" type="submit">{{ 'cart.update' | t }}</button>
+
+          <section class="cart__shipping-groups" aria-labelledby="ShippingGroups-{{ section.id }}" data-shipping-groups hidden>
+            <h2 id="ShippingGroups-{{ section.id }}">{{ 'cart.shipping_estimator.title' | t }}</h2>
+
+            {% assign shipping_groups = 'ground,cold,frozen,free,restricted' | split: ',' %}
+            {% for shipping_group in shipping_groups %}
+              <article class="cart__shipping-group cart__shipping-group--{{ shipping_group }}" data-shipping-group="{{ shipping_group }}" hidden>
+                <h3>
+                  {% case shipping_group %}
+                    {% when 'ground' %}{{ 'cart.shipping_estimator.groups.ground' | t }}
+                    {% when 'cold' %}{{ 'cart.shipping_estimator.groups.cold' | t }}
+                    {% when 'frozen' %}{{ 'cart.shipping_estimator.groups.frozen' | t }}
+                    {% when 'free' %}{{ 'cart.shipping_estimator.groups.free' | t }}
+                    {% when 'restricted' %}{{ 'cart.shipping_estimator.groups.restricted' | t }}
+                  {% endcase %}
+                </h3>
+                <p
+                  class="cart__shipping-group-subtotal"
+                  data-group-subtotal
+                  data-group-subtotal-template="{{ 'cart.shipping_estimator.group_subtotal' | t: subtotal: '[subtotal]' | escape }}"
+                ></p>
+
+                {% if shipping_group == 'ground' or shipping_group == 'cold' or shipping_group == 'frozen' %}
+                  <progress class="cart__threshold-progress" max="100" value="0" data-threshold-progress></progress>
+                  <p
+                    class="cart__threshold-message"
+                    data-threshold-message
+                    data-threshold-remaining-template="{{ 'cart.shipping_estimator.threshold_remaining' | t: amount: '[amount]' | escape }}"
+                    data-threshold-met="{{ 'cart.shipping_estimator.threshold_met' | t | escape }}"
+                  ></p>
+                {% elsif shipping_group == 'free' %}
+                  <p class="cart__threshold-message" data-threshold-message data-always-free="{{ 'cart.shipping_estimator.always_free' | t | escape }}"></p>
+                {% else %}
+                  <p class="cart__threshold-message" data-threshold-message data-estimate-unavailable="{{ 'cart.shipping_estimator.estimate_unavailable' | t | escape }}"></p>
+                {% endif %}
+              </article>
+            {% endfor %}
+          </section>
         </div>
 
         <aside class="cart__summary" aria-labelledby="CartSummary-{{ section.id }}">
@@ -276,6 +314,63 @@
     background: #edf5ee;
   }
 
+  .cart__shipping-groups {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+    margin-top: 1rem;
+  }
+
+  .cart__shipping-groups > h2 {
+    grid-column: 1 / -1;
+    font-size: clamp(1.25rem, 2.5vw, 1.65rem);
+  }
+
+  .cart__shipping-group {
+    display: grid;
+    gap: 0.65rem;
+    padding: 1rem;
+    border: 1px solid rgb(23 62 45 / 13%);
+    border-radius: 1rem;
+  }
+
+  .cart__shipping-group h3 {
+    font-size: 1rem;
+  }
+
+  .cart__shipping-group-subtotal,
+  .cart__threshold-message {
+    color: rgb(20 35 28 / 72%);
+    font-size: 0.86rem;
+    line-height: 1.45;
+  }
+
+  .cart__threshold-progress {
+    width: 100%;
+    height: 0.65rem;
+    accent-color: #8a5b08;
+  }
+
+  .cart__shipping-group--ground {
+    background: #fff8e8;
+  }
+
+  .cart__shipping-group--cold {
+    background: #eaf6fb;
+  }
+
+  .cart__shipping-group--frozen {
+    background: #ecebff;
+  }
+
+  .cart__shipping-group--free {
+    background: #edf5ee;
+  }
+
+  .cart__shipping-group--restricted {
+    background: #fff0ee;
+  }
+
   .cart__summary {
     position: sticky;
     top: 1.5rem;
@@ -418,6 +513,18 @@
     .cart__update {
       width: 100%;
       justify-self: stretch;
+    }
+
+    .cart__shipping-groups {
+      grid-template-columns: 1fr;
+    }
+
+    .cart__shipping-groups > h2 {
+      grid-column: auto;
+    }
+
+    .cart__threshold-progress {
+      width: 100%;
     }
   }
 {% endstylesheet %}
