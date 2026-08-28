@@ -31,6 +31,11 @@ test('cart exposes every estimator amount as a merchant cent setting', async () 
   }
 });
 
+test('number settings use Shopify-supported schema attributes', async () => {
+  const cart = await read('theme/sections/cart.liquid');
+  assert.doesNotMatch(cart, /"type": "number"[\s\S]*?"min":/);
+});
+
 test('cart exposes safely rendered merchant estimator copy with defaults', async () => {
   const cart = await read('theme/sections/cart.liquid');
   const settings = {
