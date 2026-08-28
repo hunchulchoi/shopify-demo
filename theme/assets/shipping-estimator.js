@@ -107,6 +107,22 @@ function replaceTemplate(template, value) {
   return String(template || '').replace(/\[(?:subtotal|amount)\]/, value);
 }
 
+export function getShippingGroupPresentation(group, config) {
+  if (group.available === false || ['restricted', 'unknown'].includes(group.shippingType)) {
+    return { state: 'unavailable', progressPercent: 0 };
+  }
+  if (group.shippingType === 'free') return { state: 'free', progressPercent: 100 };
+
+  const threshold = group.threshold || calculateThreshold(
+    group.subtotalCents,
+    config[group.shippingType]?.thresholdCents ?? 0,
+  );
+  return {
+    state: threshold.qualified ? 'qualified' : 'remaining',
+    progressPercent: threshold.progressPercent,
+  };
+}
+
 export function renderShippingGroups(root, groups, config, currencyFormatter) {
   const container = root?.querySelector?.('[data-shipping-groups]');
   if (!container) return;
@@ -139,17 +155,24 @@ export function renderShippingGroups(root, groups, config, currencyFormatter) {
 
     const message = card.querySelector('[data-threshold-message]');
     const progress = card.querySelector('[data-threshold-progress]');
-    if (group.shippingType === 'free') {
+    const presentation = getShippingGroupPresentation(group, config);
+    card.dataset.shippingGroupState = presentation.state;
+    if (progress) {
+      progress.value = presentation.progressPercent;
+      progress.hidden = presentation.state === 'unavailable';
+    }
+    if (presentation.state === 'free') {
       if (message) message.textContent = message.dataset.alwaysFree || '';
-    } else if (['restricted', 'unknown'].includes(group.shippingType)) {
+    } else if (presentation.state === 'unavailable') {
       if (message) message.textContent = message.dataset.estimateUnavailable || '';
     } else {
-      const threshold = calculateThreshold(group.subtotalCents, config[group.shippingType]?.thresholdCents ?? 0);
-      if (progress) progress.value = threshold.progressPercent;
       if (message) {
-        message.textContent = threshold.qualified
+        message.textContent = presentation.state === 'qualified'
           ? message.dataset.thresholdMet || ''
-          : replaceTemplate(message.dataset.thresholdRemainingTemplate, formatCurrency(threshold.remainingCents));
+          : replaceTemplate(
+            message.dataset.thresholdRemainingTemplate,
+            formatCurrency(Math.max(0, (group.threshold?.thresholdCents ?? config[group.shippingType]?.thresholdCents ?? 0) - group.subtotalCents)),
+          );
       }
     }
 
@@ -317,6 +340,7 @@ async function initializeShippingEstimator() {
     }
 
     const estimate = estimateShipping(data.items || [], zip, data.config || {}, regionRules);
+    renderShippingGroups(root, estimate.groups, data.config || {}, formatCurrency);
     const rows = formatEstimateRows(estimate).map((row) => ({
       shippingType: strings.groupLabels[row.shippingType] || strings.groupLabels.unknown,
       rate: row.available ? formatCurrency(row.rateCents) : strings.unavailable,

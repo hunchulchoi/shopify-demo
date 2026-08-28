@@ -8,6 +8,7 @@ import {
   groupCartItems,
   estimateShipping,
   formatEstimateRows,
+  getShippingGroupPresentation,
   renderShippingGroups,
 } from '../theme/assets/shipping-estimator.js';
 
@@ -107,6 +108,20 @@ test('adds Alaska surcharge to ground and rejects cold', () => {
   assert.equal(mixed.ok, false);
   assert.equal(mixed.totalCents, null);
   assert.deepEqual(mixed.warnings, ['cold-region-unavailable']);
+});
+
+test('uses unavailable presentation for cold and frozen groups blocked in Alaska or Hawaii', () => {
+  const alaskaCold = estimateShipping([item('cold', 15000, 'refrigerated')], '99501', config, regions).groups[0];
+  const hawaiiFrozen = estimateShipping([item('frozen', 20000, 'frozen')], '96815', config, regions).groups[0];
+
+  assert.deepEqual(getShippingGroupPresentation(alaskaCold, config), {
+    state: 'unavailable',
+    progressPercent: 0,
+  });
+  assert.deepEqual(getShippingGroupPresentation(hawaiiFrozen, config), {
+    state: 'unavailable',
+    progressPercent: 0,
+  });
 });
 
 test('formats mixed-cart rows without hiding available rates when total is unavailable', () => {
