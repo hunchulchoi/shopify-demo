@@ -1,7 +1,19 @@
+name: shopify-demo
+
+# devfor.link 배포용 (Portainer Git 스택) — shopify-demo.devfor.link
+# Sablier가 idle stop/start를 관리하므로 restart: unless-stopped 금지.
+#
+# Portainer Environment variables:
+#   SHOPIFY_CLI_THEME_TOKEN — 필수 (Theme Access password)
+#   SHOPIFY_FLAG_STORE_PASSWORD — storefront 비밀번호 활성화 시 필요
+
 services:
   theme:
     build:
       context: .
+    container_name: shopify-demo-theme
+    restart: "no"
+    stop_grace_period: 10s
     environment:
       SHOPIFY_CLI_THEME_TOKEN: ${SHOPIFY_CLI_THEME_TOKEN:?Set SHOPIFY_CLI_THEME_TOKEN to a Theme Access password}
       SHOPIFY_FLAG_STORE_PASSWORD: ${SHOPIFY_FLAG_STORE_PASSWORD:-}
@@ -14,14 +26,25 @@ services:
     networks:
       - traefik
     labels:
+      sablier.enable: "true"
+      sablier.group: "shopify-demo"
       traefik.enable: "true"
+      traefik.docker.allownonrunning: "true"
       traefik.docker.network: "traefik_default"
       traefik.http.routers.shopify-demo.rule: "Host(`shopify-demo.devfor.link`)"
       traefik.http.routers.shopify-demo.entrypoints: "web,websecure"
       traefik.http.routers.shopify-demo.tls: "true"
-      traefik.http.routers.shopify-demo.middlewares: "shopify-demo-host"
+      traefik.http.routers.shopify-demo.tls.certresolver: "letsencrypt"
+      traefik.http.routers.shopify-demo.service: "shopify-demo"
+      traefik.http.routers.shopify-demo.middlewares: "crowdsec-bouncer@file,global-ratelimit@file,sablier-shopify-demo@file,shopify-demo-host"
       traefik.http.middlewares.shopify-demo-host.headers.customrequestheaders.Host: "0.0.0.0:9292"
       traefik.http.services.shopify-demo.loadbalancer.server.port: "9292"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:9292/',{redirect:'manual'}).then(()=>process.exit(0)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 60s
     volumes:
       - ./theme:/app/theme
 
